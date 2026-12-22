@@ -295,6 +295,38 @@ steps:
 		expect(tasks[0].title).toBe('Say hi to Sam');
 	});
 
+	it('adds one birthday task when the week before it crosses into the birthday month', async () => {
+		const db = await setup();
+		const { people, versions } = await load(db, OWNER.id);
+		const alex = people.find((p) => p.id === 'p1')!;
+		await save(db, OWNER.id, [
+			{
+				kind: 'person',
+				version: versions['person:p1'],
+				record: { ...alex, birthday: { month: 2, day: 2 } }
+			}
+		]);
+		const { yaml } = AUTOMATION_BLUEPRINTS.find((b) => b.id === 'birthday-heads-up')!;
+		const parsed = parseAutomationYaml(yaml);
+		if (!parsed.ok) throw new Error('blueprint does not parse');
+		const rule = await createRule(db, OWNER.id, { yaml });
+		const sweep = (day: string) =>
+			executeRuleSweep(db, OWNER.id, rule.id, parsed.config, {
+				now: new Date(`${day}T15:00:00Z`)
+			});
+		const wishes = async () =>
+			(await load(db, OWNER.id)).tasks.filter((t) => t.title === 'Wish Alex happy birthday');
+
+		await sweep('2027-01-27');
+		await sweep('2027-02-01');
+		await sweep('2027-02-02');
+		expect(await wishes()).toHaveLength(1);
+
+		// The next year's birthday still gets its own.
+		await sweep('2028-01-27');
+		expect(await wishes()).toHaveLength(2);
+	});
+
 	it('executes message.send, message.schedule, message.react, person.update, person.note, and task.update with dry-run isolation and deduplication', async () => {
 		const db = await setup();
 		const yaml = `
