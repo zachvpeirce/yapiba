@@ -46,7 +46,7 @@ export const askInbox = (query: InboxQuery) => ask<InboxPage>({ want: 'inbox', .
 
 export const askChat = (query: ChatQuery) => ask<ChatPage>({ want: 'chat', ...query });
 
-export const askSeen = (ids: string[]) => ask({ want: 'seen', ids });
+export const askSeen = (targets: { id: string; at: Date }[]) => ask({ want: 'seen', targets });
 
 export const askMark = (action: Mark, targets: { id: string; at: Date }[]) =>
 	ask<{ before: Marks[] }>({ want: 'mark', action, targets });

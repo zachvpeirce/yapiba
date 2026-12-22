@@ -748,9 +748,16 @@ export async function chat(db: Db, ownerId: string, query: ChatQuery): Promise<C
 	};
 }
 
-/** What was on screen has been read here. Beeper is never told. */
-export async function markSeen(db: Db, ownerId: string, ids: string[]) {
-	if (!ids.length) return;
+/**
+ * What was on screen has been read here, and says which of these chats were unread until now.
+ * Telling the message source is for the caller (`syncRead` in `outbox.ts`).
+ */
+export async function markSeen(db: Db, ownerId: string, ids: string[]): Promise<string[]> {
+	if (!ids.length) return [];
+	const unread = await db
+		.select({ id: conversation.id })
+		.from(conversation)
+		.where(and(eq(conversation.ownerId, ownerId), inArray(conversation.id, ids), isUnread));
 	await db
 		.update(conversation)
 		.set({ seenAt: sql`${conversation.lastMessageAt}`, markedUnread: false })
@@ -761,6 +768,7 @@ export async function markSeen(db: Db, ownerId: string, ids: string[]) {
 				or(ne(conversation.unreadCount, 0), eq(conversation.markedUnread, true))
 			)
 		);
+	return unread.map((row) => row.id);
 }
 
 const one = (ownerId: string, id: string) =>

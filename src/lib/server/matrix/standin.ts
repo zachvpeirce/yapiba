@@ -408,6 +408,16 @@ export async function matrixStandin(pretend: PretendMatrix = example()) {
 			return json(response, 200, syncSince(from, filter));
 		}
 
+		const flag = /\/user\/[^/]+\/rooms\/([^/]+)\/account_data\/m\.marked_unread$/.exec(
+			url.pathname
+		);
+		if (method === 'PUT' && flag) {
+			const room = pretend.rooms.find((r) => r.id === decodeURIComponent(flag[1]));
+			if (!room) return refuse(response, 404, 'M_NOT_FOUND');
+			room.markedUnread = JSON.parse(String(await body(request))).unread;
+			return json(response, 200, {});
+		}
+
 		const found = what === 'rooms' ? pretend.rooms.find((r) => r.id === id) : undefined;
 		if (!found) return refuse(response, 404, 'M_NOT_FOUND');
 
@@ -433,6 +443,10 @@ export async function matrixStandin(pretend: PretendMatrix = example()) {
 			return json(response, 200, { chunk: chunk.reverse() });
 		}
 
+		if (method === 'POST' && action === 'read_markers') {
+			found.readUpTo = JSON.parse(String(await body(request)))['m.read'];
+			return json(response, 200, {});
+		}
 		if (method === 'PUT' && (action === 'send' || action === 'redact')) {
 			// send/{type}/{txnId}, or redact/{eventId}/{txnId}
 			const key = `${found.id} ${action} ${first} ${second}`;

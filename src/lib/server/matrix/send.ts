@@ -73,19 +73,26 @@ export function matrixSender(config: MatrixConfig, patience = 30_000): MessageSe
 			)
 		).chunk;
 
+	const whoami = async () =>
+		(await call<{ user_id: string }>('GET', '/client/v3/account/whoami')).user_id;
+
+	/** Your own "marked unread" flag on a room, which reading takes off. */
+	async function flagUnread(chatId: string, unread: boolean) {
+		const me = encodeURIComponent(await whoami());
+		await call(
+			'PUT',
+			`/client/v3/user/${me}/rooms/${encodeURIComponent(chatId)}/account_data/m.marked_unread`,
+			JSON.stringify({ unread })
+		);
+	}
+
 	/** What each uploaded file is, for the message that carries it. */
 	const sizes = new Map<string, number>();
 
 	return {
 		owns: (accountId) => accountId.startsWith('matrix:'),
 		starts: (accountId) => !!bridgeFor(config, accountId),
-		startChat: (chat) =>
-			matrixStart(
-				config,
-				async () => (await call<{ user_id: string }>('GET', '/client/v3/account/whoami')).user_id,
-				chat,
-				patience * 2
-			),
+		startChat: (chat) => matrixStart(config, whoami, chat, patience * 2),
 		async upload({ name, mimeType, data }) {
 			try {
 				const answer = await call<{ content_uri?: string }>(
@@ -121,8 +128,17 @@ export function matrixSender(config: MatrixConfig, patience = 30_000): MessageSe
 			const eventId = await put(chatId, 'm.room.message', `yapiba-${key ?? randomUUID()}`, content);
 			return { chatId, pendingId: eventId };
 		},
+		async markRead(chatId, messageId) {
+			await call(
+				'POST',
+				`${room(chatId)}/read_markers`,
+				JSON.stringify({ 'm.fully_read': messageId, 'm.read': messageId })
+			);
+			await flagUnread(chatId, false);
+		},
+		markUnread: (chatId) => flagUnread(chatId, true),
 		async react(chatId, messageId, key, on) {
-			const me = (await call<{ user_id: string }>('GET', '/client/v3/account/whoami')).user_id;
+			const me = await whoami();
 			const mine = (await related(chatId, messageId)).filter(
 				(e) => e.type === 'm.reaction' && e.sender === me && relatesTo(e).key === key
 			);

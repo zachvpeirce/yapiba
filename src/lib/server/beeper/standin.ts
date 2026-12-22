@@ -80,6 +80,8 @@ export type Sending = {
 	sent: { chatId: string; text: string; attachment?: object; replyTo?: string }[];
 	/** Reactions added and taken off, in order. */
 	reacted?: { chatId: string; messageId: string; key: string; on: boolean }[];
+	/** Chats marked read or unread, in order. */
+	marked?: { chatId: string; as: 'read' | 'unread'; messageId?: string }[];
 	/** Files handed over, in order. */
 	uploads?: { name: string; type: string; bytes: Uint8Array }[];
 	/** Chats asked for, in order. */
@@ -599,6 +601,18 @@ export function standin(pretend: Pretend, pageSize = 20) {
 				});
 				if (sending.answer) return send(sending.answer, {});
 				return send(200, { success: true });
+			}
+			const marking = /^\/v1\/chats\/([^/]+)\/(read|unread)$/.exec(url.pathname);
+			if (marking && request.method === 'POST') {
+				if (!sending) return send(405, {});
+				if (!maySend) return send(403, {});
+				const { messageID } = await readBody(request);
+				(sending.marked ??= []).push({
+					chatId: decodeURIComponent(marking[1]),
+					as: marking[2] as 'read' | 'unread',
+					...(typeof messageID === 'string' && { messageId: messageID })
+				});
+				return send(200, {});
 			}
 			if (request.method === 'POST') {
 				if (sending && (url.pathname === '/v1/chats' || url.pathname === '/v1/chats/start')) {

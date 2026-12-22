@@ -72,7 +72,8 @@ kept, taken from the newest message. Nothing stored is ever removed for being ol
   database** so the user can still read it (a tap to reveal). Ingest never overwrites stored
   text with the empty version. A message deleted before ingest first saw it may have no text
   to keep.
-- Only reads: never marks read or sends. Never logs message text.
+- Only reads: never marks read or sends. Never logs message text. (Marking read is a separate
+  write: [Sync read status](#sync-read-status).)
 - Message text is untrusted: shown as text, never followed.
 - If the trial shows ids change after a reinstall, settle this before storing anything.
 
@@ -434,10 +435,25 @@ a business writing about your booking or order, or only lines an app wrote.
   - **They wrote back** after your message, which shows they have read it, whatever Beeper says.
     Receipts are read again with the rest of a chat that was active in the last 7 days, every
     3 minutes or when Beeper says the chat changed, and only for its newest messages.
-    Your reads stay here: every Beeper request is a `GET`, and `markSeen` only writes to our database.
+    Your reads stay here unless you switch on [Sync read status](#sync-read-status): reading
+    Beeper is all `GET` requests.
 - A message you send shows under a temporary id first. When the real one is stored, the
   same-text copy within 2 minutes is removed (`dropPending` in `ingest.ts`).
 - Links: `src/lib/linkify.ts` links only `http(s)://` and `www.` addresses.
+
+## Sync read status
+
+Settings, General. Off by default. It needs sending switched on, since it writes to the source.
+
+- Opening an unread chat marks it read there, up to the newest message the screen had.
+- "Read" and "Unread" taps follow after 30 seconds, and only if the mark still stands, so Undo
+  sends nothing. A restart in that time drops it.
+- The bulk tidy of old chats, automatic "seen" rules and agents' changes stay here.
+- Beeper: `POST /v1/chats/{id}/read` and `/unread` (Beeper Desktop 4.2.808 or later). Matrix:
+  read markers and `m.marked_unread`.
+- Best effort: nothing is retried, and paused channels and practice data are never touched.
+- A read receipt already sent cannot be taken back. Whether one goes out is up to Beeper and
+  the network.
 
 ## Replies and reactions
 

@@ -22,7 +22,9 @@ import {
 	senderFor,
 	sendMessage,
 	sendWaiting,
-	startChat
+	startChat,
+	syncMarkLater,
+	syncRead
 } from '#lib/server/outbox.ts';
 import { bringIn } from '#lib/server/newChat.ts';
 import { findPeople } from '#lib/server/findPeople.ts';
@@ -142,7 +144,10 @@ const body = z.discriminatedUnion('want', [
 	z.object({ want: z.literal('channels') }),
 	z.object({ want: z.literal('health') }),
 	z.object({ want: z.literal('channel'), channel: channelName, on: z.boolean() }),
-	z.object({ want: z.literal('seen'), ids }),
+	z.object({
+		want: z.literal('seen'),
+		targets: z.array(z.object({ id, at: z.coerce.date() })).max(1000)
+	}),
 	z.object({
 		want: z.literal('mark'),
 		action: z.enum(MARKS),
@@ -319,11 +324,29 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 		return json({});
 	}
 	if (asked.want === 'seen') {
-		await markSeen(db, user.id, asked.ids);
+		const targets = asked.targets;
+		const unread = new Set(
+			await markSeen(
+				db,
+				user.id,
+				targets.map((t) => t.id)
+			)
+		);
+		// Not waited for: the screen is done whether or not the source hears.
+		void syncRead(
+			db,
+			user.id,
+			'read',
+			targets.filter((t) => unread.has(t.id))
+		);
 		return json({});
 	}
 	if (asked.want === 'mark') {
-		return json({ before: await mark(db, user.id, asked.action, asked.targets) });
+		const before = await mark(db, user.id, asked.action, asked.targets);
+		if (asked.action === 'read' || asked.action === 'unread') {
+			syncMarkLater(db, user.id, asked.action, asked.targets);
+		}
+		return json({ before });
 	}
 	if (asked.want === 'tidyCounts') return json(await tidyCounts(db, user.id, asked.days));
 	if (asked.want === 'tidy') {
