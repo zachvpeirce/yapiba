@@ -5,7 +5,7 @@ import type { Person, Priority, Status, Task, TaskType } from './types.ts';
 
 export type Snooze = 'later' | 'tomorrow' | 'next-week';
 
-const MORNING_HOUR = 8;
+export const MORNING_HOUR = 8;
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const PRIORITY = { High: 0, Medium: 1, Low: 2 };

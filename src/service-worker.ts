@@ -12,7 +12,14 @@ worker.addEventListener('install', () => void worker.skipWaiting());
 worker.addEventListener('activate', (event) => event.waitUntil(worker.clients.claim()));
 
 async function show(message: Partial<PushMessage>) {
-	const { title = 'Yapiba', body = 'New message', url = '/messages', tag, at = 0 } = message;
+	const {
+		title = 'Yapiba',
+		body = 'New message',
+		url = '/messages',
+		tag,
+		at = 0,
+		keep = false
+	} = message;
 	// The open app may have shown this same message already: replace it without a second sound.
 	const shown = tag ? await worker.registration.getNotifications({ tag }) : [];
 	const again = shown.some((n) => (n.data?.at ?? 0) >= at);
@@ -20,6 +27,7 @@ async function show(message: Partial<PushMessage>) {
 	const options: NotificationOptions & { renotify?: boolean } = {
 		body,
 		tag,
+		requireInteraction: keep,
 		renotify: !!tag && !again,
 		// While you are in the app, it makes its own sound.
 		silent: windows.some((w) => w.focused),

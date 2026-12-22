@@ -17,10 +17,25 @@ clicked or typed in the tab, because browsers require it.
 
 Turn on **Notify this device**. There is one notification per chat.
 
+It also tells you about these, each of which you can turn off for each device:
+
+| What                   | When                                                      |
+| ---------------------- | --------------------------------------------------------- |
+| Held scheduled message | Within a minute of being held. It stays on screen         |
+| Task due today         | From 8 in the morning. Not one you typed in that same day |
+| Snooze ending          | When your task comes back                                 |
+| Birthday               | From 8 in the morning, unless they are "do not contact"   |
+
+- Only tasks assigned to you. Several of one kind at once make one notification.
+- Quiet hours hold these back until they end, held messages too. Nothing is dropped for that,
+  except a snooze that ended more than a day ago.
+- With previews off they name no person or task. A held message's text is never sent.
+- A browser or phone set up today is not told about what came up before it, except held messages.
+
 - Your Yapiba needs an `https` address. On iPhone or iPad, add it to the Home Screen first.
 - It follows your choices on the screen. The message text shows only with previews on.
 - It goes through your browser maker's push service, encrypted so only your device can read it.
-- A message more than 30 minutes old when read is not pushed.
+- A new message more than 30 minutes old when read is not pushed.
 - Practice data never sends notifications.
 
 **Tried with made-up data, not yet on a real phone.** On Android, see [ANDROID.md](ANDROID.md).

@@ -83,7 +83,8 @@ Not tried. The app would show "may or may not have gone".
 
 - **If the server is off or the app is not running, nothing is sent** until it is back, and
   then it is held if late.
-- While the app is down it cannot tell you anything. It has no phone notifications yet.
+- While the app is down it cannot tell you anything. Once it is back, a held message is notified
+  to your devices ([NOTIFICATIONS.md](NOTIFICATIONS.md)).
 - The schedule is as safe as the database. Run the app and Beeper Server on an always-on machine.
 
 ## Not checked
