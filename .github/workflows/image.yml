@@ -1,0 +1,238 @@
+# Checks every push and pull request. Pushes to main and v* tags also publish the images for
+# amd64 and arm64 to ghcr.io/<owner>/yapiba and yapiba-beeper: `edge` from main, the version
+# numbers and `latest` from a release tag only. Nothing here deploys.
+name: Image
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run version:check-tag
+      - run: npm run lint
+      - run: npm run check
+      - run: npm test
+      - name: The compose files read
+        env:
+          POSTGRES_PASSWORD: check
+          BETTER_AUTH_SECRET: check
+        run: |
+          for file in compose*.yaml; do
+            docker compose -f "$file" --profile beeper config --quiet
+          done
+
+  # Each architecture is built and tried on a machine of its own kind, then pushed without a tag.
+  image:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yapiba" >> "$GITHUB_OUTPUT"
+      - id: version
+        run: |
+          ver=$(jq -er .version package.json)
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "built_at=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: yapiba:smoke
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+            APP_COMMIT=${{ github.sha }}
+            APP_BUILT_AT=${{ steps.version.outputs.built_at }}
+          cache-from: type=gha,scope=app-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=app-${{ matrix.arch }}
+      - name: Try the image
+        run: scripts/smoke-image.sh yapiba:smoke
+      - name: Sign in to ghcr.io
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Same inputs as the build above, so this reuses it.
+      - name: Push
+        if: env.PUBLISH == 'true'
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+            APP_COMMIT=${{ github.sha }}
+            APP_BUILT_AT=${{ steps.version.outputs.built_at }}
+          cache-from: type=gha,scope=app-${{ matrix.arch }}
+      - name: Note the digest
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir digests
+          touch "digests/${DIGEST#sha256:}"
+      - if: env.PUBLISH == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: digests-yapiba-${{ matrix.arch }}
+          path: digests/*
+          retention-days: 1
+
+  # The headless Beeper Server that runs beside the app.
+  # It cannot be tried here: it needs a sign-in. This only checks that it builds and that the
+  # CLI runs, and the package stays private.
+  beeper-image:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/yapiba-beeper" >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: docker/beeper
+          load: true
+          tags: yapiba-beeper:smoke
+          cache-from: type=gha,scope=beeper-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=beeper-${{ matrix.arch }}
+      - name: Try the image
+        run: |
+          docker run --rm --entrypoint beeper yapiba-beeper:smoke --version
+          test "$(docker run --rm --entrypoint id yapiba-beeper:smoke -u)" = 1000
+      - name: Sign in to ghcr.io
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push
+        if: env.PUBLISH == 'true'
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: docker/beeper
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=beeper-${{ matrix.arch }}
+      - name: Note the digest
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir digests
+          touch "digests/${DIGEST#sha256:}"
+      - if: env.PUBLISH == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: digests-yapiba-beeper-${{ matrix.arch }}
+          path: digests/*
+          retention-days: 1
+
+  # One tag per image that serves both architectures. Only after every build of it passed.
+  publish:
+    needs: [image, beeper-image]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    strategy:
+      matrix:
+        package: [yapiba, yapiba-beeper]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.package }}" >> "$GITHUB_OUTPUT"
+      # A pattern of its own for each, so yapiba does not also pick up yapiba-beeper's.
+      - uses: actions/download-artifact@v8
+        with:
+          path: digests
+          pattern: digests-${{ matrix.package }}-{amd,arm}64
+          merge-multiple: true
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=sha,format=long
+            type=semver,pattern=v{{version}}
+            type=semver,pattern={{version}}
+            type=raw,value=edge,enable={{is_default_branch}}
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag both architectures as one
+        working-directory: digests
+        env:
+          NAME: ${{ steps.image.outputs.name }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while read -r tag; do args+=(-t "$tag"); done <<< "$TAGS"
+          sources=()
+          for digest in *; do sources+=("$NAME@sha256:$digest"); done
+          test "${#sources[@]}" = 2
+          docker buildx imagetools create "${args[@]}" "${sources[@]}"

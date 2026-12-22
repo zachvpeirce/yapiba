@@ -1,0 +1,1 @@
+ALTER TABLE "conversation" ADD COLUMN "priority_at" timestamp with time zone;

@@ -1,0 +1,16 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: yapiba
+spec:
+  tls:
+    - hosts: [yapiba.example.com]
+      secretName: yapiba-tls
+  rules:
+    - host: yapiba.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: yapiba, port: { number: 3000 } }

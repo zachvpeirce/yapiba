@@ -1,0 +1,77 @@
+# Yapiba with its own Postgres, and optionally a headless Beeper Server.
+#
+#   cp deploy/postgres.env.example .env    # then fill it in
+#   docker compose -f compose.postgres.yaml up -d --build
+#   docker compose -f compose.postgres.yaml --profile beeper up -d --build
+#
+# Run one copy of the app only: two could send a message twice. The first visit asks for a setup
+# code, unless you use OpenID Connect: it is in the app's log.
+#
+# Forgot the password? Stop the app, set a new one, start it again:
+#
+#   docker compose -f compose.postgres.yaml stop yapiba
+#   docker compose -f compose.postgres.yaml run --rm --entrypoint npm yapiba run auth:reset
+#   docker compose -f compose.postgres.yaml up -d
+#
+name: yapiba-postgres
+
+services:
+  yapiba:
+    image: ${YAP_IMAGE:-yapiba:local}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://yapiba:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/yapiba
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      ORIGIN: ${BETTER_AUTH_URL:-http://localhost:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env (openssl rand -hex 32)}
+      # Where Beeper Server listens in the beeper profile. Set BEEPER_URL in .env for one that
+      # runs elsewhere. Harmless without either.
+      BEEPER_URL: ${BEEPER_URL:-http://127.0.0.1:23374}
+    ports:
+      - '127.0.0.1:${YAP_PORT:-3000}:3000'
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: yapiba
+      POSTGRES_DB: yapiba
+      # Only letters and digits: it goes into DATABASE_URL as it is.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'yapiba', '-d', 'yapiba']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Beeper Server, built here from docker/beeper/. Its program is not in the image: it is
+  # downloaded from Beeper at first start (about 1 GB, kept in the volume), under Beeper's terms.
+  # It shares the app's network, so it listens on 127.0.0.1 only and nothing else can reach it.
+  # Connect it in Settings -> Channels. If the app container is recreated, run `up -d` again.
+  beeper:
+    profiles: [beeper]
+    image: yapiba-beeper:local
+    build: docker/beeper
+    restart: unless-stopped
+    network_mode: service:yapiba
+    depends_on:
+      yapiba:
+        condition: service_started
+        restart: true
+    environment:
+      BEEPER_PORT: '23374'
+    volumes:
+      - beeper:/home/node
+
+volumes:
+  db:
+  beeper:

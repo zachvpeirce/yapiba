@@ -1,0 +1,43 @@
+# The full stack: deploy/matrix (Yapiba, Synapse, the WhatsApp bridge) with Postgres, and https
+# through Caddy if you want it. Used through COMPOSE_FILE in deploy/matrix/.env: docs/FULL_STACK.md.
+# Paths here are read from deploy/matrix.
+services:
+  yapiba:
+    env_file:
+      - path: .env
+        required: false
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://yapiba:${POSTGRES_PASSWORD:?set it in deploy/matrix/.env}@db:5432/yapiba
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: yapiba
+      POSTGRES_DB: yapiba
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in deploy/matrix/.env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'yapiba']
+      interval: 5s
+      retries: 20
+
+  # With COMPOSE_PROFILES=https: a certificate for YAP_DOMAIN, fetched and renewed by itself.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${YAP_DOMAIN:-localhost} --to yapiba:3000
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - caddy:/data
+
+volumes:
+  db:
+  caddy:

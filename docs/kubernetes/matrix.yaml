@@ -1,0 +1,105 @@
+# A private Synapse and the WhatsApp bridge, in one pod so they can share files. Do not add an
+# Ingress for either. The scripts come from deploy/matrix, as a ConfigMap (docs/KUBERNETES.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: synapse
+spec:
+  selector: { app: matrix }
+  ports: [{ port: 8008 }]
+  publishNotReadyAddresses: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whatsapp
+spec:
+  selector: { app: matrix }
+  ports: [{ port: 29318 }]
+  publishNotReadyAddresses: true
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: matrix
+spec:
+  serviceName: synapse
+  replicas: 1
+  selector:
+    matchLabels: { app: matrix }
+  template:
+    metadata:
+      labels: { app: matrix }
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: synapse-config
+          image: ghcr.io/element-hq/synapse:v1.167.1
+          command: [sh, -c]
+          args:
+            - |
+              set -e
+              [ -f /data/appservices.done ] && exit 0
+              /start.py generate
+              python /yapiba/synapse-config.py
+          env:
+            - { name: SYNAPSE_SERVER_NAME, value: &server matrix.localhost }
+            - { name: SYNAPSE_REPORT_STATS, value: 'no' }
+          volumeMounts:
+            - { name: synapse, mountPath: /data }
+            - { name: scripts, mountPath: /yapiba }
+        - name: bridge-config
+          image: dock.mau.dev/mautrix/whatsapp:v0.2612.0
+          command: [sh, -c]
+          args:
+            - |
+              set -e
+              [ -f /synapse/appservices.done ] && exit 0
+              sh /yapiba/bridge-config.sh
+              touch /synapse/appservices.done
+          env:
+            - { name: MATRIX_SERVER_NAME, value: *server }
+          volumeMounts:
+            - { name: whatsapp, mountPath: /data }
+            - { name: synapse, mountPath: /synapse }
+            - { name: secrets, mountPath: /secrets }
+            - { name: scripts, mountPath: /yapiba }
+      containers:
+        - name: synapse
+          image: ghcr.io/element-hq/synapse:v1.167.1
+          env:
+            - { name: SYNAPSE_SERVER_NAME, value: *server }
+            - { name: SYNAPSE_REPORT_STATS, value: 'no' }
+          ports: [{ containerPort: 8008 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 8008 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+          volumeMounts:
+            - { name: synapse, mountPath: /data }
+            - { name: secrets, mountPath: /secrets }
+            - { name: scripts, mountPath: /yapiba }
+        - name: whatsapp
+          image: dock.mau.dev/mautrix/whatsapp:v0.2612.0
+          ports: [{ containerPort: 29318 }]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+          volumeMounts:
+            - { name: whatsapp, mountPath: /data }
+      volumes:
+        - name: scripts
+          configMap: { name: matrix-scripts }
+  volumeClaimTemplates:
+    - metadata: { name: synapse }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 20Gi } }
+    - metadata: { name: whatsapp }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 2Gi } }
+    - metadata: { name: secrets }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 16Mi } }

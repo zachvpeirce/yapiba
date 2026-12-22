@@ -1,0 +1,52 @@
+# Quickstart: one container, its database inside it (PGlite), on this computer only.
+#
+#   docker compose up --build
+#
+# Then open http://localhost:3000. The first visit asks for a setup code, printed once the page is
+# open: see `docker compose logs yapiba`. To change a setting, put it in a `.env` file beside this one
+# (see deploy/quickstart.env.example). For Postgres, or Beeper in a container, use
+# compose.postgres.yaml. Run one copy only: two could send a message twice.
+#
+# Forgot the password? Stop the app, set a new one, start it again:
+#
+#   docker compose stop yapiba
+#   docker compose run --rm --entrypoint npm yapiba run auth:reset
+#   docker compose up -d
+#
+name: yapiba
+
+services:
+  yapiba:
+    image: ${YAP_IMAGE:-yapiba:local}
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      YAP_DATA_DIR: /data
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      ORIGIN: ${BETTER_AUTH_URL:-http://localhost:3000}
+    # Only this computer can reach it. Plain http is refused for any other address, so to use it
+    # from elsewhere put an https reverse proxy in front.
+    ports:
+      - '127.0.0.1:${YAP_PORT:-3000}:3000'
+    volumes:
+      - data:/data
+    # Without a BETTER_AUTH_SECRET of yours, one is made on first start and kept with the data.
+    # It signs sessions and encrypts stored tokens, so keep the volume.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ -z "$${BETTER_AUTH_SECRET:-}$${BETTER_AUTH_SECRET_FILE:-}" ]; then
+          f=/data/auth.secret
+          [ -s "$$f" ] || (umask 077 && node -p "require('crypto').randomBytes(32).toString('base64')" > "$$f")
+          BETTER_AUTH_SECRET="$$(cat "$$f")"
+          export BETTER_AUTH_SECRET
+        fi
+        exec node build
+
+volumes:
+  data:

@@ -1,0 +1,33 @@
+# A throwaway Synapse, WhatsApp bridge and Element for the phase 0 trial
+# (docs/MATRIX_PLAN.md). Not for keeping: see README.md, and use setup.sh first.
+# Everything listens on this computer only. The data, your WhatsApp session included, is
+# in Docker volumes, which `docker compose down -v` deletes.
+name: yapiba-matrix-trial
+
+services:
+  synapse:
+    image: ghcr.io/element-hq/synapse:v1.167.1
+    ports:
+      - '127.0.0.1:8008:8008'
+    volumes:
+      - synapse:/data
+
+  whatsapp:
+    image: dock.mau.dev/mautrix/whatsapp:v0.2612.0
+    depends_on:
+      synapse:
+        condition: service_healthy
+    restart: unless-stopped
+    volumes:
+      - whatsapp:/data
+
+  element:
+    image: ghcr.io/element-hq/element-web:v1.12.38
+    ports:
+      - '127.0.0.1:8009:80'
+    volumes:
+      - ./element.json:/app/config.json:ro
+
+volumes:
+  synapse:
+  whatsapp:

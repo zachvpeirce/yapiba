@@ -1,0 +1,28 @@
+# Paste into Settings → Rules → Add rule → Blank rule. Agents it calls: see agents.md.
+name: Reconnect with one person a day
+description: One gentle nudge a day, with a message based on what you last talked about.
+on:
+  kind: contact.quiet
+  # Days without contact, by tier. A tier left out is never nudged.
+  byTier:
+    Inner circle: 14
+    Close: 30
+    Friend: 60
+    Professional: 90
+    Acquaintance: 180
+  cron: '0 9 * * *'
+when:
+  excludeDoNotContact: true
+limits:
+  perDay: 1
+  dedupe: per-person-per-month
+steps:
+  - id: draft
+    action: agent.run
+    agent: reconnect-writer
+  - action: task.create
+    taskType: reach-out
+    title: 'Say hi to {{person.firstName}}'
+    reason: 'Last talked {{context.quietDays}} days ago. {{steps.draft.why}}'
+    opener: '{{steps.draft.opener}}'
+    unlessOpen: true

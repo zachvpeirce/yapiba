@@ -1,0 +1,16 @@
+# Package Managers
+package-lock.json
+.agent/
+.claude/skills/
+THIRD_PARTY_NOTICES.md
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Miscellaneous
+/static/
+/drizzle/
+/.data/
+android/**/build/
+android/**/.gradle/

@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: yapiba-settings
+data:
+  BETTER_AUTH_URL: https://yapiba.example.com
+  ORIGIN: https://yapiba.example.com
+  # One reverse proxy (the ingress) in front.
+  ADDRESS_HEADER: X-Forwarded-For
+  XFF_DEPTH: '1'
+  # Single sign-on. Leave these out to use a password.
+  # OIDC_ISSUER: https://auth.example.com/application/o/yapiba/
+  # OWNER_EMAIL: you@example.com
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: yapiba
+spec:
+  selector: { app: yapiba }
+  ports: [{ port: 3000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: yapiba
+spec:
+  # Never more than one: two could send a message twice.
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: yapiba }
+  template:
+    metadata:
+      labels: { app: yapiba }
+    spec:
+      # Without this, Kubernetes adds variables such as YAPIBA_PORT for every service.
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+        - name: yapiba
+          image: yapiba
+          ports: [{ containerPort: 3000 }]
+          envFrom:
+            - configMapRef: { name: yapiba-settings }
+            # OIDC_CLIENT_ID and OIDC_CLIENT_SECRET, if you use single sign-on.
+            - secretRef: { name: yapiba-oidc, optional: true }
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: yapiba, key: POSTGRES_PASSWORD } }
+            - { name: DATABASE_URL, value: 'postgres://yapiba:$(POSTGRES_PASSWORD)@db:5432/yapiba' }
+            - name: BETTER_AUTH_SECRET
+              valueFrom: { secretKeyRef: { name: yapiba, key: BETTER_AUTH_SECRET } }
+            - { name: YAP_MATRIX_URL, value: 'http://synapse:8008' }
+            - { name: YAP_MATRIX_TOKEN_FILE, value: /matrix/token }
+            - { name: YAP_MATRIX_BRIDGES, value: 'whatsapp=http://whatsapp:29318' }
+            - { name: YAP_MATRIX_PROVISIONING_SECRET_FILE, value: /matrix/provisioning }
+          startupProbe:
+            httpGet: { path: /healthz, port: 3000 }
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /healthz, port: 3000 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: 3000 }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+          volumeMounts:
+            - { name: matrix, mountPath: /matrix, readOnly: true }
+      volumes:
+        # Made after your Matrix account is. Until then the app runs without messages.
+        - name: matrix
+          secret: { secretName: yapiba-matrix, optional: true }

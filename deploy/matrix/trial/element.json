@@ -1,0 +1,14 @@
+{
+	"default_server_config": {
+		"m.homeserver": {
+			"base_url": "http://localhost:8008",
+			"server_name": "trial.localhost"
+		}
+	},
+	"disable_custom_urls": true,
+	"disable_guests": true,
+	"show_labs_settings": false,
+	"integrations_ui_url": "",
+	"integrations_rest_url": "",
+	"integrations_widgets_urls": []
+}

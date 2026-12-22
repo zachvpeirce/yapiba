@@ -1,0 +1,57 @@
+# Yapiba with your own Matrix server and WhatsApp bridge, no Beeper. Run setup.sh first: see
+# README.md. Only Yapiba is reachable, from this computer; Synapse and the bridge are not.
+# The volumes hold your messages and your WhatsApp session.
+name: yapiba
+
+services:
+  yapiba:
+    extends:
+      file: ../../compose.yaml
+      service: yapiba
+    environment:
+      YAP_MATRIX_URL: http://synapse:8008
+      YAP_MATRIX_TOKEN_FILE: /secrets/token
+      YAP_MATRIX_BRIDGES: whatsapp=http://whatsapp:29318
+      YAP_MATRIX_PROVISIONING_SECRET_FILE: /secrets/provisioning
+    volumes:
+      - matrix-secrets:/secrets:ro
+
+  synapse:
+    image: ghcr.io/element-hq/synapse:v1.167.1
+    restart: unless-stopped
+    environment:
+      SYNAPSE_SERVER_NAME: ${MATRIX_SERVER_NAME:-matrix.localhost}
+      SYNAPSE_REPORT_STATS: 'no'
+    volumes:
+      - synapse:/data
+      - matrix-secrets:/secrets
+      - ./synapse-config.py:/yapiba/synapse-config.py:ro
+      - ./account.py:/yapiba/account.py:ro
+
+  whatsapp:
+    image: dock.mau.dev/mautrix/whatsapp:v0.2612.0
+    restart: unless-stopped
+    depends_on:
+      synapse:
+        condition: service_healthy
+    volumes:
+      - whatsapp:/data
+
+  # Only for setup.sh: writes the bridge's settings, inside the bridge's own image.
+  whatsapp-setup:
+    image: dock.mau.dev/mautrix/whatsapp:v0.2612.0
+    profiles: [setup]
+    environment:
+      MATRIX_SERVER_NAME: ${MATRIX_SERVER_NAME:-matrix.localhost}
+    volumes:
+      - whatsapp:/data
+      - synapse:/synapse
+      - matrix-secrets:/secrets
+      - ./bridge-config.sh:/yapiba/bridge-config.sh:ro
+    entrypoint: [sh, /yapiba/bridge-config.sh]
+
+volumes:
+  data:
+  synapse:
+  whatsapp:
+  matrix-secrets:

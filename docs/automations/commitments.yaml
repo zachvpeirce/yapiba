@@ -1,0 +1,33 @@
+# Paste into Settings → Rules → Add rule → Blank rule. Agents it calls: see agents.md.
+# A cheap decision model looks at every chat from the last day, erring towards yes.
+# Only the ones it flags go to the LLM, which confirms and words the task.
+name: Commitments from today
+description: Turn promises you made and requests made of you into tasks.
+on:
+  kind: conversation.active
+  hours: 24
+  cron: '0 20 * * *'
+when:
+  excludeAutomated: true
+  # Groups only when you took part.
+  expr: 'conversation.kind == "direct" || context.mineInWindow > 0'
+steps:
+  - id: gate
+    action: decision.ask
+    agent: commitment-gate
+  - action: stop
+    if: 'steps.gate.i_promised < 0.35 && steps.gate.i_was_asked < 0.35'
+    reason: 'Nothing looks owed'
+  - id: commit
+    action: agent.run
+    agent: commitment-writer
+  - action: stop
+    if: '!steps.commit.open'
+    reason: 'Nothing left to do'
+  # Type "own", so sending them something else does not close it.
+  - action: task.create
+    taskType: own
+    title: '{{steps.commit.title}}'
+    reason: '{{steps.commit.reason}}'
+    dueOn: '{{steps.commit.due}}'
+    dedupeKey: 'commit:{{conversation.id}}:{{today.date}}'

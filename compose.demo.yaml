@@ -1,0 +1,20 @@
+# A demo: made-up data, no sign-in, nothing sent. Anyone who can open it shares the same data,
+# and a restart starts it afresh. It refuses to start with any setting of a real install.
+#
+#   docker compose -f compose.demo.yaml up --build
+#
+# On a public address, set DEMO_URL to it (https, behind a reverse proxy).
+name: yapiba-demo
+
+services:
+  demo:
+    image: ${YAP_IMAGE:-yapiba:local}
+    build: .
+    restart: unless-stopped
+    environment:
+      YAP_DEMO: '1'
+      ORIGIN: ${DEMO_URL:-http://localhost:3000}
+      # Visitors are strangers and send no files, so requests stay small.
+      BODY_SIZE_LIMIT: 1M
+    ports:
+      - '127.0.0.1:${YAP_PORT:-3000}:3000'

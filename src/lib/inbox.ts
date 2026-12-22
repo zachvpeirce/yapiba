@@ -1,0 +1,118 @@
+/**
+ * The shapes of the Messages list and a conversation. The list is filtered and searched on the
+ * server, 50 at a time (`server/messages.ts`).
+ */
+import type { Channel, Conversation, Message } from './types.ts';
+
+export type InboxFilter = {
+	kind: Conversation['kind'] | 'all';
+	channel: Channel | 'all';
+	unread: boolean;
+	unanswered: boolean;
+	scheduled: boolean;
+	drafted: boolean;
+	suggested: boolean;
+	search: string;
+};
+
+export const NO_FILTER: InboxFilter = {
+	kind: 'all',
+	channel: 'all',
+	unread: false,
+	unanswered: false,
+	scheduled: false,
+	drafted: false,
+	suggested: false,
+	search: ''
+};
+
+export type InboxQuery = Pick<
+	InboxFilter,
+	'kind' | 'channel' | 'unread' | 'unanswered' | 'search'
+> & {
+	/** Only conversations with a pending scheduled message. */
+	scheduled?: boolean;
+	/** Only these conversations: the ones holding a draft or suggestion. */
+	only?: string[];
+	/** The conversation on screen, listed even if the filters would drop it. */
+	open?: string;
+	/** Carry on after this row. */
+	before?: { at: Date; id: string };
+	limit?: number;
+};
+
+export type InboxRow = {
+	conversation: Conversation;
+	/** The newest message, or the newest one a search matched. */
+	message: Pick<Message, 'senderId' | 'senderName' | 'text' | 'at' | 'deleted'>;
+	/** Only the date of last contact is kept. */
+	dateOnly: boolean;
+};
+
+export type InboxPage = {
+	rows: InboxRow[];
+	more: boolean;
+	/** Matching the filters, and in all. */
+	total: number;
+	all: number;
+	channels: Channel[];
+	/** Why messages stopped arriving, if they have. */
+	trouble?: string;
+	/** Scheduled messages waiting for you, and where the first one is. */
+	held?: { count: number; conversationId: string; kind: Conversation['kind']; personId?: string };
+};
+
+export type ChatPage = {
+	/** The person's conversations, or the one asked for; most recent first. */
+	conversations: Conversation[];
+	/** Oldest first. */
+	messages: Message[];
+	older: boolean;
+	/** What you sent from here lately. */
+	outgoing?: Outgoing[];
+	/** Which source these chats come from, so screens name it right. */
+	source?: 'beeper' | 'matrix';
+};
+
+/** A message you asked to send, and how far it got. */
+export type Outgoing = {
+	id: string;
+	conversationId: string;
+	text: string;
+	/** The message it answers. */
+	replyToId?: string;
+	/** The file going with it. */
+	file?: { name: string; mimeType: string; bytes: number };
+	at: Date;
+	/** 'held' is a scheduled one that did not go and waits for you. */
+	state: 'scheduled' | 'held' | 'sending' | 'sent' | 'failed' | 'unknown';
+	/** Scheduled ones: the time you picked, and when it goes. */
+	wantedAt?: Date;
+	sendAt?: Date;
+	/** The stored message this became, once it is read back. */
+	messageId?: string;
+	problem?: string;
+};
+
+/** What can be set on one or many conversations at once. */
+export const MARKS = ['read', 'unread', 'noReply', 'needsReply'] as const;
+export type Mark = (typeof MARKS)[number];
+
+/** Changes made to every old chat at once, for what a backfill brings in. */
+export const TIDY = ['read', 'noReply'] as const;
+export type Tidy = (typeof TIDY)[number];
+
+/** How old is old, in days. */
+export const AGES = [30, 90, 365] as const;
+
+/** How a conversation was marked before, so Undo can put it back exactly. */
+export type Marks = {
+	id: string;
+	seenAt: Date | null;
+	markedUnread: boolean;
+	noReplyAt: Date | null;
+	needsReplyAt: Date | null;
+};
+
+/** A sender in messages linked to a contact. No `handle` when the network gives none. */
+export type Linked = { identityId: string; channel: Channel; name: string; handle?: string };

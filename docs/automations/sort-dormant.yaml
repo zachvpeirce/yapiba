@@ -1,0 +1,24 @@
+# Paste into Settings → Rules → Add rule → Blank rule. Agents it calls: see agents.md.
+# Only suggests: nothing moves until you tap Apply on the task.
+name: Sort dormant contacts
+description: Suggest a tier for dormant contacts who came up today.
+on:
+  kind: conversation.active
+  hours: 24
+  cron: '30 20 * * *'
+when:
+  tiers: [Dormant]
+  conversationKind: direct
+  excludeAutomated: true
+limits:
+  # Asked about each person at most once a month, so "no" stays no for a while.
+  dedupe: per-person-per-month
+steps:
+  - id: sort
+    action: agent.run
+    agent: tier-sorter
+  # Does nothing when the answer is the tier they are in.
+  - action: proposal.create
+    kind: tier
+    tier: '{{steps.sort.tier}}'
+    reason: '{{steps.sort.reason}}'

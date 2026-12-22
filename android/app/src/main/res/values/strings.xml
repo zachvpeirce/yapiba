@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Yapiba</string>
+    <string name="settings">App settings</string>
+    <string name="address_prompt">Your Yapiba address</string>
+    <string name="address_hint">https://yapiba.example.com</string>
+    <string name="address_bad">Use an https address. Plain http works only for this device (localhost).</string>
+    <string name="save">Save</string>
+    <string name="notifications">Turn on notifications</string>
+    <string name="bridges">Sign in to bridges</string>
+    <string name="channel_messages">Messages</string>
+    <string name="new_message">New message</string>
+    <string name="retry">Try again</string>
+    <string name="cannot_reach">Yapiba can’t be reached at this address right now.</string>
+    <string name="page_stopped">This page keeps stopping.</string>
+    <string name="push_no_distributor">Notifications need a UnifiedPush distributor app, such as ntfy. Install one, then turn notifications on here.</string>
+    <string name="push_pick">Deliver notifications through</string>
+    <string name="push_waiting">Asked for notifications. Open Yapiba and sign in to finish.</string>
+    <string name="push_on">Notifications are on.</string>
+    <string name="push_unfinished">Waiting for your Yapiba to accept notifications. Open it and sign in.</string>
+    <string name="push_off">Notifications are off.</string>
+    <string name="push_failed">Notifications could not be set up: %1$s</string>
+</resources>
