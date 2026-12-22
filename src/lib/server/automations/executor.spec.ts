@@ -413,3 +413,62 @@ steps:
 		expect(runs.length).toBeGreaterThanOrEqual(1);
 	});
 });
+
+describe('snoozed tasks and rules', () => {
+	const expire = `name: Expire
+on:
+  kind: task.expired
+  days: 14
+  sources: [rule]
+  types: [follow-up]
+steps:
+  - action: task.close
+    status: wont-do
+`;
+
+	it('leaves a snoozed task alone, and counts its days from when it comes back', async () => {
+		const db = await setup();
+		const now = new Date('2026-12-08T18:00:00Z');
+		const days = (n: number) => new Date(now.getTime() + n * 86_400_000);
+		const record = (id: string, snoozedUntil?: Date) => ({
+			kind: 'task' as const,
+			version: 0,
+			record: {
+				id,
+				type: 'follow-up' as const,
+				personId: 'p1',
+				title: id,
+				reason: '',
+				source: 'rule' as const,
+				assignee: 'me',
+				priority: 'Medium' as const,
+				since: days(-30),
+				status: 'todo' as const,
+				snoozedUntil
+			}
+		});
+		await save(db, OWNER.id, [
+			record('asleep', days(3)),
+			record('just-woke', days(-2)),
+			record('stale')
+		]);
+		const parsed = parseAutomationYaml(expire);
+		if (!parsed.ok) throw new Error(parsed.error);
+		const rule = await createRule(db, OWNER.id, { yaml: expire, enabled: true });
+		await executeRuleSweep(db, OWNER.id, rule.id, parsed.config, { now });
+		const closed = (await load(db, OWNER.id)).tasks.filter((t) => t.status === 'wont-do');
+		expect(closed.map((t) => t.id)).toEqual(['stale']);
+	});
+
+	it('accepts any length of snooze, but asks for one', () => {
+		const yaml = (step: string) => `name: S
+on:
+  kind: task.created
+steps:
+  - action: task.snooze
+${step}`;
+		expect(parseAutomationYaml(yaml('    days: 10\n')).ok).toBe(true);
+		expect(parseAutomationYaml(yaml('    untilReply: true\n')).ok).toBe(true);
+		expect(parseAutomationYaml(yaml('')).ok).toBe(false);
+	});
+});

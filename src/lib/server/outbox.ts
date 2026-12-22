@@ -126,7 +126,7 @@ async function chatOf(db: Db, ownerId: string, conversationId: string) {
 }
 
 /** The contacts linked to a one-to-one chat. */
-async function contactsOf(db: Db, ownerId: string, chat: typeof conversation.$inferSelect) {
+export async function contactsOf(db: Db, ownerId: string, chat: typeof conversation.$inferSelect) {
 	if (chat.kind !== 'direct') return [];
 	const rows = await db
 		.select({ data: person.data })
@@ -805,7 +805,7 @@ async function closeTasks(
 		await db
 			.update(task)
 			.set({
-				data: { ...record, status: 'done', snoozedUntil: undefined },
+				data: { ...record, status: 'done', snoozedUntil: undefined, wakeOnReply: undefined },
 				version: row.version + 1,
 				updatedAt: sql`now()`
 			})

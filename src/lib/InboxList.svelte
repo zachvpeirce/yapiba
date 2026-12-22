@@ -817,8 +817,6 @@
 										<span class="truncate">
 											{#if sig.task.dueOn && (sig.kind === 'past-due' || sig.kind === 'due-today')}
 												{dueText(sig.task.dueOn, now)} · {sig.task.title}
-											{:else if sig.kind === 'in-progress'}
-												Doing · {sig.task.title}
 											{:else if sig.kind === 'status-changed'}
 												Updated · {sig.task.title}
 											{:else}

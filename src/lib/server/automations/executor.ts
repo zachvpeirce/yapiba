@@ -23,7 +23,7 @@ import {
 } from '../../automations/index.ts';
 import { displayName } from '../../contact.ts';
 import { nextBirthday } from '../../people.ts';
-import { dayKey, isClosed, snoozeTime, unarchived } from '../../rules.ts';
+import { dayKey, isClosed, isSnoozed, morningOf, snoozeTime, unarchived } from '../../rules.ts';
 import { findTier, tierRank, type TierSettings } from '../../tiers.ts';
 import type { Conversation, Person, Priority, Task } from '../../types.ts';
 import { assigneeExists } from '../agents.ts';
@@ -724,6 +724,7 @@ async function runStepsForTarget(
 							...t,
 							status: step.status,
 							snoozedUntil: undefined,
+							wakeOnReply: undefined,
 							statusChangedAt: opts.now,
 							...(reason && { reason: t.reason ? `${t.reason} (${reason})` : reason })
 						}
@@ -759,14 +760,36 @@ async function runStepsForTarget(
 					});
 					continue;
 				}
-				const summary =
-					step.action === 'task.snooze' ? `Snooze task (${step.choice})` : 'Wake snoozed task';
+				let until: Date | undefined;
+				if (step.action === 'task.snooze') {
+					const day = step.until ? renderTemplate(step.until, ctx).trim() : '';
+					until = day
+						? morningOf(day)
+						: step.days
+							? morningOf(dayKey(opts.now, step.days))
+							: snoozeTime(step.choice ?? 'next-week', opts.now);
+					if (!until || Number.isNaN(until.getTime())) {
+						trace.push({
+							index: stepIndex,
+							id: step.id,
+							action: step.action,
+							status: 'skipped',
+							durationMs: Math.round(performance.now() - stepStart),
+							summary: `Not a date: “${day}”`
+						});
+						continue;
+					}
+				}
+				const untilReply = step.action === 'task.snooze' && step.untilReply;
+				const summary = until
+					? `Snooze task until ${untilReply ? 'they reply, or ' : ''}${dayKey(until)}`
+					: 'Wake snoozed task';
 				previews.push(summary);
 				if (!opts.dryRun) {
 					const updated: Task = {
 						...t,
-						snoozedUntil:
-							step.action === 'task.snooze' ? snoozeTime(step.choice, opts.now) : undefined,
+						snoozedUntil: until,
+						wakeOnReply: untilReply || undefined,
 						statusChangedAt: opts.now
 					};
 					const [r] = await saveRecords(
@@ -1015,7 +1038,7 @@ async function runStepsForTarget(
 									: renderedOpener !== undefined
 										? renderedOpener
 										: t.opener,
-							...(closing && { snoozedUntil: undefined }),
+							...(closing && { snoozedUntil: undefined, wakeOnReply: undefined }),
 							...(step.status && { statusChangedAt: opts.now }),
 							archivedAt:
 								step.archived === true
@@ -1771,11 +1794,17 @@ async function collectSweepTargets(
 	if (trigger.kind === 'task.expired') {
 		const byPerson = new Map(records.people.map((p) => [p.id, p]));
 		for (const t of unarchived(records.tasks, records.people)) {
-			if (isClosed(t)) continue;
+			// A snoozed task was put off on purpose: its days start again when it comes back.
+			if (isClosed(t) || isSnoozed(t, now)) continue;
 			const src = t.source ?? 'manual';
 			if (!trigger.sources.includes(src)) continue;
 			if (!trigger.types.includes(t.type)) continue;
-			const ageDays = Math.floor((now.getTime() - t.since.getTime()) / DAY_MS);
+			const touched = Math.max(
+				t.since.getTime(),
+				t.statusChangedAt?.getTime() ?? 0,
+				t.snoozedUntil?.getTime() ?? 0
+			);
+			const ageDays = Math.floor((now.getTime() - touched) / DAY_MS);
 			if (ageDays < trigger.days) continue;
 			const person = t.personId ? byPerson.get(t.personId) : undefined;
 			out.push({

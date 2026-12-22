@@ -5,39 +5,39 @@
 	import { clock } from '#lib/clock.svelte.ts';
 	import { displayName } from '#lib/contact.ts';
 	import NewTaskDialog from '#lib/NewTaskDialog.svelte';
+	import TaskCheck from '#lib/TaskCheck.svelte';
 	import TaskPanel from '#lib/TaskPanel.svelte';
+	import TaskQuick from '#lib/TaskQuick.svelte';
 	import {
-		columnOf,
+		bySnoozeEnd,
 		dayKey,
 		dueText,
 		isClosed,
+		isSnoozed,
 		matches,
 		unarchived,
 		urgency,
 		wakeText,
-		type Column,
 		type Filter
 	} from '#lib/rules.ts';
-	import { data, person, setStatus, snooze } from '#lib/store.svelte.ts';
+	import { data, person } from '#lib/store.svelte.ts';
 	import { AGENT_CHIP, DRAFT_CHIP, PRIORITY, TYPE } from '#lib/style.ts';
-	import type { Priority, Task, TaskType } from '#lib/types.ts';
-	import { offerUndo } from '#lib/undo.svelte.ts';
+	import { swipe } from '#lib/swipe.ts';
+	import { finishTask, reopenTask, snoozeTask, wakeTask } from '#lib/taskActions.ts';
+	import type { Priority, Status, Task, TaskType } from '#lib/types.ts';
 
-	const ACTIVE_COLUMNS: [Column, string, string][] = [
+	/** Where a card can be dragged: a status, or the snoozed section. */
+	type Drop = Status | 'snooze';
+
+	const COLUMNS: [Status, string, string][] = [
 		['todo', 'To do', 'bg-blue-600'],
-		['doing', 'Doing', 'bg-sky-500'],
-		['later', 'Later', 'bg-amber-400']
-	];
-	const CLOSED_COLUMNS: [Column, string, string][] = [
 		['done', 'Done', 'bg-emerald-500'],
 		['wont-do', 'Won’t do', 'bg-slate-400']
 	];
-	const ALL_COLUMNS = [...ACTIVE_COLUMNS, ...CLOSED_COLUMNS];
 
-	const DROP_HINTS: Record<Column, string> = {
+	const DROP_HINTS: Record<Drop, string> = {
 		todo: 'Drop into To do',
-		doing: 'Drop to start working',
-		later: 'Tuck away until tomorrow',
+		snooze: 'Snooze until tomorrow',
 		done: 'Drop to mark done',
 		'wont-do': 'Drop to set aside'
 	};
@@ -82,16 +82,31 @@
 	let settledTimer: ReturnType<typeof setTimeout> | undefined;
 	let donePulse = $state(0);
 
-	// Closed columns collapse into a sleek right-hand rail on desktop so active work gets full width.
-	let expandedClosed = $state<Record<'done' | 'wont-do', boolean>>({
-		done: false,
-		'wont-do': false
-	});
+	// What you folded away stays folded on this device. Phones always show the closed columns.
+	const FOLDED = 'yap:tasks-folded';
+	type Fold = 'snoozed' | 'done' | 'wont-do';
+	function folds(): Record<Fold, boolean> {
+		const open = { snoozed: false, done: false, 'wont-do': false };
+		try {
+			return { ...open, ...JSON.parse(localStorage.getItem(FOLDED) ?? '{}') };
+		} catch {
+			return open;
+		}
+	}
+	let folded = $state(folds());
+	function fold(what: Fold) {
+		folded[what] = !folded[what];
+		try {
+			localStorage.setItem(FOLDED, JSON.stringify(folded));
+		} catch {
+			// Private windows may refuse; it just will not be remembered.
+		}
+	}
 	let showClosedList = $state(false);
 
 	// Drag-and-drop state
 	let dragging = $state<string | null>(null);
-	let dropOver = $state<Column | null>(null);
+	let dropOver = $state<Drop | null>(null);
 
 	const archived = $derived(data.tasks.filter((t) => t.archivedAt));
 	const pool = $derived(showArchived ? archived : unarchived(data.tasks, data.people));
@@ -120,24 +135,27 @@
 	});
 
 	const assignees = [ME, ...AGENTS.map((a) => a.id)];
-	const byColumn = $derived(
-		Object.fromEntries(
-			ALL_COLUMNS.map(([key]) => [
-				key,
-				shown.filter((t) => columnOf(t, now) === key).sort(urgency(now))
-			])
-		) as Record<Column, Task[]>
+	const byStatus = (status: Status) => shown.filter((t) => t.status === status);
+	const todo = $derived(
+		byStatus('todo')
+			.filter((t) => !isSnoozed(t, now))
+			.sort(urgency(now))
 	);
+	const snoozed = $derived(shown.filter((t) => isSnoozed(t, now)).sort(bySnoozeEnd));
+	const byColumn = $derived({
+		todo,
+		done: byStatus('done').sort(urgency(now)),
+		'wont-do': byStatus('wont-do').sort(urgency(now))
+	});
+	const closedShown = (key: 'done' | 'wont-do') =>
+		view === 'list' ? showClosedList : !folded[key] || !isDesktop;
 	const orderedVisible = $derived([
-		...byColumn.todo,
-		...byColumn.doing,
-		...byColumn.later,
-		...(expandedClosed.done || showClosedList ? byColumn.done : []),
-		...(expandedClosed['wont-do'] || showClosedList ? byColumn['wont-do'] : [])
+		...todo,
+		...(folded.snoozed ? [] : snoozed),
+		...(closedShown('done') ? byColumn.done : []),
+		...(closedShown('wont-do') ? byColumn['wont-do'] : [])
 	]);
-	const allClear = $derived(
-		!filtering && !showArchived && byColumn.todo.length === 0 && byColumn.doing.length === 0
-	);
+	const allClear = $derived(!filtering && !showArchived && todo.length === 0);
 	const people = $derived(
 		data.people
 			.filter((p) => !p.archivedAt)
@@ -160,49 +178,26 @@
 		search = '';
 	}
 
-	/** Dragging between columns. Dropping on Later means tomorrow. Always reversible via Undo. */
-	function move(id: string, to: Column) {
-		const task = data.tasks.find((t) => t.id === id);
-		if (!task) return;
-		const before = { status: task.status, snoozedUntil: task.snoozedUntil };
-		const title = task.title;
-
-		if (to === 'later') snooze(id, 'tomorrow');
-		else setStatus(id, to);
-
-		markSettled(id, to === 'done' ? 'done' : 'accent');
-		if (to === 'done') pulseDone();
-
-		const label =
-			to === 'done'
-				? `Done: ${title}`
-				: to === 'later'
-					? `Tucked away until tomorrow`
-					: to === 'wont-do'
-						? `Set aside: ${title}`
-						: to === 'doing'
-							? `Moved to Doing`
-							: `Moved to To do`;
-
-		offerUndo(
-			label,
-			() => {
-				const found = data.tasks.find((t) => t.id === id);
-				if (found) {
-					Object.assign(found, before);
-					markSettled(id, 'accent');
-				}
-			},
-			{ tone: to === 'done' ? 'done' : 'default' }
-		);
-	}
-
-	function drop(event: DragEvent, column: Column) {
+	/** Dragging a card. Dropping on Snoozed means tomorrow. Always reversible via Undo. */
+	function drop(event: DragEvent, to: Drop) {
 		event.preventDefault();
+		event.stopPropagation();
 		const task = data.tasks.find((t) => t.id === dragging);
-		if (task && columnOf(task, now) !== column) move(task.id, column);
 		dragging = null;
 		dropOver = null;
+		if (!task) return;
+		if (to === 'snooze') {
+			if (!isSnoozed(task, now)) snoozeTask(task.id, 'tomorrow');
+			else return;
+		} else if (to === 'todo') {
+			if (isClosed(task)) reopenTask(task.id);
+			else if (isSnoozed(task, now)) wakeTask(task.id);
+			else return;
+		} else if (task.status !== to) {
+			finishTask(task.id, to);
+			if (to === 'done') pulseDone();
+		} else return;
+		markSettled(task.id, to === 'done' ? 'done' : 'accent');
 	}
 
 	async function openSearch() {
@@ -263,6 +258,21 @@
 			if (exists) {
 				event.preventDefault();
 				open = focusedId;
+			}
+			return;
+		}
+		const chosen = orderedVisible.find((t) => t.id === focusedId);
+		if (chosen && !isClosed(chosen) && !showArchived && ['e', 's', 'x'].includes(event.key)) {
+			event.preventDefault();
+			// Move on to the next one before this one leaves.
+			const at = orderedVisible.indexOf(chosen);
+			focusedId = (orderedVisible[at + 1] ?? orderedVisible[at - 1])?.id ?? null;
+			if (event.key === 's') {
+				if (isSnoozed(chosen, now)) wakeTask(chosen.id);
+				else snoozeTask(chosen.id, 'tomorrow');
+			} else {
+				finishTask(chosen.id, event.key === 'e' ? 'done' : 'wont-do');
+				if (event.key === 'e') pulseDone();
 			}
 			return;
 		}
@@ -431,9 +441,10 @@
 	</p>
 {/if}
 
-{#snippet taskCard(task: Task, columnKey: Column)}
+{#snippet taskCard(task: Task)}
 	{@const who = task.personId ? person(task.personId) : undefined}
 	{@const isSettled = settled?.id === task.id}
+	{@const asleep = isSnoozed(task, now)}
 	<li
 		draggable="true"
 		ondragstart={(e) => {
@@ -445,15 +456,16 @@
 			dropOver = null;
 		}}
 		class={[
+			'group relative',
 			dragging === task.id && 'scale-[0.98] opacity-40 transition-[transform,opacity] duration-150'
 		]}
 	>
 		<button
 			data-task-card={task.id}
 			class={[
-				'relative block w-full cursor-pointer card border-l-[3px] p-2.5 text-left transition-[border-color,box-shadow,background-color] duration-150 hover:border-blue-500/70 hover:shadow-sm',
+				'relative block w-full cursor-pointer card border-l-[3px] py-2.5 pr-2.5 pl-10 text-left transition-[border-color,box-shadow,background-color] duration-150 hover:border-blue-500/70 hover:shadow-sm',
 				TYPE[task.type].bar,
-				isClosed(task) && 'opacity-65',
+				(isClosed(task) || asleep) && 'opacity-60',
 				open === task.id && 'ring-2 ring-blue-500',
 				focusedId === task.id && open !== task.id && 'ring-2 ring-blue-500/50',
 				isSettled && (settled?.tone === 'done' ? 'anim-card-settle' : 'anim-card-settle-accent')
@@ -480,7 +492,7 @@
 					</span>
 				{/if}
 			</span>
-			{#if task.reason}
+			{#if task.reason && !asleep}
 				<span
 					class="mt-1 line-clamp-3 block text-xs leading-relaxed break-words text-slate-600 dark:text-slate-300"
 				>
@@ -488,6 +500,12 @@
 				</span>
 			{/if}
 			<span class="mt-2 flex flex-wrap items-center gap-1">
+				{#if asleep && task.snoozedUntil}
+					<span class="chip bg-slate-500/10 text-slate-600 dark:text-slate-300">
+						{task.wakeOnReply ? 'On reply, or' : 'Back'}
+						{wakeText(task.snoozedUntil)}
+					</span>
+				{/if}
 				<span class="chip {TYPE[task.type].chip}">{TYPE[task.type].label}</span>
 				{#if !isClosed(task)}
 					{#if task.priority !== 'Medium'}
@@ -505,13 +523,124 @@
 						<span class="chip {AGENT_CHIP}">{assigneeName(task.assignee)}</span>
 					{/if}
 				{/if}
-				{#if columnKey === 'later' && task.snoozedUntil}
-					<span class="chip bg-slate-500/10 text-slate-600 dark:text-slate-300">
-						Back {wakeText(task.snoozedUntil)}
-					</span>
-				{/if}
 			</span>
 		</button>
+		{#if !showArchived}
+			<span class="absolute top-2.5 left-3 flex">
+				<TaskCheck {task} ondone={pulseDone} />
+			</span>
+			{#if !isClosed(task)}
+				<TaskQuick {task} snoozed={asleep} />
+			{/if}
+		{/if}
+	</li>
+{/snippet}
+
+{#snippet snoozedToggle()}
+	<button
+		type="button"
+		class="flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-md px-1.5 text-left hover:bg-slate-500/10 pointer-coarse:min-h-10"
+		aria-expanded={!folded.snoozed}
+		onclick={() => fold('snoozed')}
+	>
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 16 16"
+			class={['size-3 fill-none stroke-current stroke-2 muted', !folded.snoozed && 'rotate-90']}
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		>
+			<path d="M6 4l4 4-4 4" />
+		</svg>
+		<span class="eyebrow">Snoozed</span>
+		<span class="text-[11px] font-bold muted tabular-nums">{snoozed.length}</span>
+	</button>
+{/snippet}
+
+{#snippet taskRow(task: Task)}
+	{@const who = task.personId ? person(task.personId) : undefined}
+	{@const isSettled = settled?.id === task.id}
+	{@const asleep = isSnoozed(task, now)}
+	<li class="group relative overflow-hidden">
+		<div
+			class="relative touch-pan-y data-[swipe=left]:bg-amber-500/20 data-[swipe=right]:bg-emerald-500/20"
+			{@attach showArchived
+				? undefined
+				: swipe(
+						() => finishTask(task.id, 'done'),
+						() => (asleep ? wakeTask(task.id) : snoozeTask(task.id, 'tomorrow'))
+					)}
+		>
+			<button
+				type="button"
+				data-task-card={task.id}
+				aria-haspopup="dialog"
+				class={[
+					'flex w-full cursor-pointer flex-col items-stretch gap-1.5 border-l-[3px] py-2.5 pr-3.5 pl-11 text-left transition-colors hover:bg-slate-50 sm:flex-row sm:items-center sm:gap-3 dark:hover:bg-slate-800/50',
+					TYPE[task.type].bar,
+					asleep && 'opacity-60',
+					open === task.id && 'bg-blue-500/8',
+					focusedId === task.id && open !== task.id && 'bg-blue-500/5',
+					isSettled && 'anim-card-settle-accent'
+				]}
+				onclick={() => {
+					focusedId = task.id;
+					open = task.id;
+				}}
+			>
+				<div class="flex min-w-0 flex-1 items-start gap-2">
+					<div class="min-w-0 flex-1">
+						<p class="text-sm font-semibold break-words sm:truncate">{task.title}</p>
+						{#if task.reason && !asleep}
+							<p
+								class="mt-0.5 line-clamp-2 text-xs text-slate-600 sm:line-clamp-1 dark:text-slate-300"
+							>
+								{task.reason}
+							</p>
+						{/if}
+					</div>
+					{#if who}
+						<span class="shrink-0 sm:hidden">
+							<Avatar name={displayName(who)} size="sm" />
+						</span>
+					{/if}
+				</div>
+				<div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+					{#if asleep && task.snoozedUntil}
+						<span class="chip bg-slate-500/10 muted">
+							{task.wakeOnReply ? 'On reply, or' : 'Back'}
+							{wakeText(task.snoozedUntil)}
+						</span>
+					{/if}
+					<span class="chip {TYPE[task.type].chip}">{TYPE[task.type].label}</span>
+					{#if task.priority !== 'Medium'}
+						<span class="chip {PRIORITY[task.priority]}">{task.priority}</span>
+					{/if}
+					{#if task.dueOn}
+						<span class="chip tabular-nums {dueChipStyle(task.dueOn)}">
+							{dueText(task.dueOn, now)}
+						</span>
+					{/if}
+					{#if hasDraft(task)}
+						<span class="chip {DRAFT_CHIP}">Draft</span>
+					{/if}
+					{#if task.assignee !== ME}
+						<span class="chip {AGENT_CHIP}">{assigneeName(task.assignee)}</span>
+					{/if}
+					{#if who}
+						<span class="hidden sm:inline-flex">
+							<Avatar name={displayName(who)} size="sm" />
+						</span>
+					{/if}
+				</div>
+			</button>
+			{#if !showArchived}
+				<span class="absolute top-3 left-4 flex">
+					<TaskCheck {task} />
+				</span>
+				<TaskQuick {task} snoozed={asleep} />
+			{/if}
+		</div>
 	</li>
 {/snippet}
 
@@ -557,99 +686,27 @@
 	</main>
 {:else if view === 'board'}
 	<!--
-		Phones swipe between columns; wide screens give full space to active columns (To do, Doing,
-		Later) and fold Done / Won't do into sleek expandable drop rails on the right.
+		Phones swipe between columns; on wide screens To do takes the room left over, and Done and
+		Won't do can each be folded into a rail. All of them take a dragged card.
 	-->
 	<main class="relative flex min-h-0 flex-1 snap-x snap-mandatory gap-2.5 overflow-x-auto p-3">
-		{#each ACTIVE_COLUMNS as [key, label, dot] (key)}
+		{#each COLUMNS as [key, label, dot] (key)}
 			{@const items = byColumn[key]}
 			{@const over = dropOver === key}
+			{@const rail = key !== 'todo' && folded[key] && isDesktop}
 			<section
 				aria-label={label}
 				class={[
-					'flex w-[84vw] max-w-80 shrink-0 snap-center flex-col rounded-[20px] border border-hairline bg-slate-200/45 p-2 transition-[border-color,background-color,box-shadow] duration-150 lg:w-auto lg:max-w-none lg:min-w-0 lg:flex-1 lg:shrink dark:bg-slate-900/50',
-					over && '!border-blue-500 bg-blue-500/10 ring-2 ring-blue-500/25'
-				]}
-				ondragover={(e) => {
-					e.preventDefault();
-					dropOver = key;
-				}}
-				ondragleave={() => dropOver === key && (dropOver = null)}
-				ondrop={(e) => drop(e, key)}
-			>
-				<h2 class="flex items-center gap-2 px-1.5 py-1">
-					<span aria-hidden="true" class="size-2 shrink-0 rounded-full {dot}"></span>
-					<span class="eyebrow">{label}</span>
-					{#if items.length > 0}
-						<span
-							class="ml-auto rounded-md bg-white/80 px-1.5 py-px text-[11px] font-bold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"
-						>
-							{items.length}
-						</span>
-					{/if}
-				</h2>
-				<ul class="relative mt-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-0.5 pb-1">
-					{#if over && dragging}
-						<li
-							class="anim-popover rounded-lg border border-dashed border-blue-500/70 bg-blue-500/8 px-3 py-2 text-center text-xs font-semibold text-blue-700 dark:text-blue-300"
-						>
-							{DROP_HINTS[key]}
-						</li>
-					{/if}
-					{#each items as task (task.id)}
-						{@render taskCard(task, key)}
-					{:else}
-						{#if !over}
-							{#if key === 'todo' && allClear}
-								<li class="rounded-xl border border-hairline surface-panel px-4 py-7 text-center">
-									{@render allClearEmblem()}
-									<p class="mt-2.5 text-sm font-bold tracking-tight">Your plate is clear</p>
-									<p class="mt-1 text-xs leading-relaxed muted">
-										Nothing waiting on you right now.
-										{#if byColumn.later.length}
-											{byColumn.later.length} tucked away in Later.
-										{/if}
-									</p>
-									<button type="button" class="mt-3 btn !min-h-7" onclick={() => (adding = true)}>
-										+ New task
-									</button>
-								</li>
-							{:else}
-								<li
-									class="rounded-lg border border-dashed border-slate-300/80 px-3 py-6 text-center text-xs muted dark:border-slate-800"
-								>
-									{key === 'todo'
-										? 'All clear here.'
-										: key === 'doing'
-											? 'Drag a task here while working on it.'
-											: 'Snoozed tasks wait calmly here.'}
-								</li>
-							{/if}
-						{/if}
-					{/each}
-				</ul>
-			</section>
-		{/each}
-
-		<!-- Closed columns: full snap columns on phones, sleek collapsible drop rails on desktop -->
-		{#each CLOSED_COLUMNS as [key, label, dot] (key)}
-			{@const closedKey = key as 'done' | 'wont-do'}
-			{@const items = byColumn[key]}
-			{@const expanded = expandedClosed[closedKey]}
-			{@const over = dropOver === key}
-			{@const isDoneRail = key === 'done'}
-			<section
-				aria-label={label}
-				class={[
-					'flex shrink-0 snap-center flex-col rounded-[20px] border border-hairline bg-slate-200/35 p-2 transition-[width,border-color,background-color,box-shadow] duration-200 dark:bg-slate-900/35',
-					expanded
-						? 'w-[84vw] max-w-80 lg:w-64'
-						: 'w-[84vw] max-w-80 lg:w-14 lg:items-center lg:px-1.5',
+					'flex w-[84vw] max-w-80 shrink-0 snap-center flex-col rounded-[20px] border border-hairline bg-slate-200/45 p-2 transition-[border-color,background-color,box-shadow] duration-150 dark:bg-slate-900/50',
+					key === 'todo'
+						? 'lg:w-auto lg:max-w-none lg:min-w-0 lg:flex-1 lg:shrink'
+						: rail
+							? 'lg:w-14 lg:items-center lg:px-1.5'
+							: 'lg:w-64',
 					over &&
-						(isDoneRail
+						(key === 'done'
 							? '!border-emerald-500 bg-emerald-500/12 ring-2 ring-emerald-500/30'
-							: '!border-blue-500 bg-blue-500/10 ring-2 ring-blue-500/30'),
-					dragging && !over && !expanded && 'border-dashed'
+							: '!border-blue-500 bg-blue-500/10 ring-2 ring-blue-500/25')
 				]}
 				ondragover={(e) => {
 					e.preventDefault();
@@ -658,68 +715,42 @@
 				ondragleave={() => dropOver === key && (dropOver = null)}
 				ondrop={(e) => drop(e, key)}
 			>
-				<!-- Collapsed desktop vertical rail trigger -->
-				{#if !expanded}
+				{#if rail}
 					<button
 						type="button"
-						class={[
-							'hidden h-full w-full cursor-pointer flex-col items-center gap-2.5 rounded-lg py-2 text-slate-500 transition-colors hover:bg-slate-300/40 hover:text-slate-900 lg:flex dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white',
-							over && isDoneRail && 'text-emerald-700 dark:text-emerald-300'
-						]}
+						class="flex h-full w-full cursor-pointer flex-col items-center gap-2.5 rounded-lg py-2 text-slate-500 transition-colors hover:bg-slate-300/40 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white"
 						aria-expanded="false"
-						title="Expand {label} ({items.length}) — or drop a task here"
-						onclick={() => (expandedClosed[closedKey] = true)}
+						title="Expand {label}, or drop a task here"
+						onclick={() => fold(key)}
 					>
-						{#if isDoneRail && donePulse > 0}
+						{#if key === 'done' && donePulse > 0}
 							{#key donePulse}
-								<span
-									aria-hidden="true"
-									class="anim-rail-pulse flex size-5 items-center justify-center rounded-full bg-emerald-500 text-white"
-								>
-									<svg
-										viewBox="0 0 16 16"
-										class="size-3 fill-none stroke-current stroke-[2.4]"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
-									</svg>
-								</span>
+								<span aria-hidden="true" class="anim-rail-pulse size-3 rounded-full {dot}"></span>
 							{/key}
 						{:else}
 							<span aria-hidden="true" class="size-2 rounded-full {dot}"></span>
 						{/if}
-						{#if items.length > 0 || dragging}
+						{#if items.length > 0}
 							<span
-								class={[
-									'rounded-md px-1.5 py-px text-[11px] font-bold tabular-nums',
-									over && isDoneRail
-										? 'bg-emerald-500 text-white'
-										: 'bg-white/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-								]}
+								class="rounded-md bg-white/80 px-1.5 py-px text-[11px] font-bold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"
 							>
-								{over && isDoneRail ? '✓' : items.length}
+								{items.length}
 							</span>
 						{/if}
-						<span class="text-[11px] font-bold tracking-normal [writing-mode:vertical-rl]">
-							{isDoneRail ? 'Done' : 'Won’t do'}
-						</span>
+						<span class="text-[11px] font-bold [writing-mode:vertical-rl]">{label}</span>
 					</button>
-				{/if}
-
-				<!-- Always visible on phones; mounted on desktop only when expanded -->
-				{#if expanded || !isDesktop}
-					<div class={['flex min-h-0 flex-1 flex-col', !expanded && 'lg:hidden']}>
-						<div class="flex items-center gap-2 px-1.5 py-1">
-							<span aria-hidden="true" class="size-2 shrink-0 rounded-full {dot}"></span>
-							<h2 class="eyebrow">{label}</h2>
-							{#if items.length > 0}
-								<span
-									class="ml-auto rounded-md bg-white/80 px-1.5 py-px text-[11px] font-bold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"
-								>
-									{items.length}
-								</span>
-							{/if}
+				{:else}
+					<div class="flex items-center gap-2 px-1.5 py-1">
+						<span aria-hidden="true" class="size-2 shrink-0 rounded-full {dot}"></span>
+						<h2 class="eyebrow">{label}</h2>
+						{#if items.length > 0}
+							<span
+								class="ml-auto rounded-md bg-white/80 px-1.5 py-px text-[11px] font-bold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300"
+							>
+								{items.length}
+							</span>
+						{/if}
+						{#if key !== 'todo'}
 							<button
 								type="button"
 								class={[
@@ -728,7 +759,7 @@
 								]}
 								title="Collapse {label}"
 								aria-label="Collapse {label}"
-								onclick={() => (expandedClosed[closedKey] = false)}
+								onclick={() => fold(key)}
 							>
 								<svg
 									aria-hidden="true"
@@ -740,28 +771,75 @@
 									<path d="M10 4 6 8l4 4" />
 								</svg>
 							</button>
-						</div>
-						<ul class="relative mt-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-0.5 pb-1">
+						{/if}
+					</div>
+					<div class="mt-1 min-h-0 flex-1 overflow-y-auto px-0.5 pb-1">
+						<ul class="space-y-2">
 							{#if over && dragging}
 								<li
-									class={[
-										'anim-popover rounded-lg border border-dashed px-3 py-2 text-center text-xs font-semibold',
-										isDoneRail
-											? 'border-emerald-500/70 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-											: 'border-blue-500/70 bg-blue-500/8 text-blue-700 dark:text-blue-300'
-									]}
+									class="anim-popover rounded-lg border border-dashed border-blue-500/70 bg-blue-500/8 px-3 py-2 text-center text-xs font-semibold text-blue-700 dark:text-blue-300"
 								>
 									{DROP_HINTS[key]}
 								</li>
 							{/if}
 							{#each items as task (task.id)}
-								{@render taskCard(task, key)}
+								{@render taskCard(task)}
 							{:else}
 								{#if !over}
-									<li class="px-2 py-4 text-center text-xs muted">Nothing here yet.</li>
+									{#if key === 'todo' && allClear}
+										<li
+											class="rounded-xl border border-hairline surface-panel px-4 py-7 text-center"
+										>
+											{@render allClearEmblem()}
+											<p class="mt-2.5 text-sm font-bold tracking-tight">Your plate is clear</p>
+											<p class="mt-1 text-xs leading-relaxed muted">
+												Nothing waiting on you right now.
+											</p>
+											<button
+												type="button"
+												class="mt-3 btn !min-h-7"
+												onclick={() => (adding = true)}
+											>
+												+ New task
+											</button>
+										</li>
+									{:else}
+										<li class="px-2 py-4 text-center text-xs muted">Nothing here.</li>
+									{/if}
 								{/if}
 							{/each}
 						</ul>
+
+						{#if key === 'todo' && (snoozed.length || dragging)}
+							<!-- svelte-ignore a11y_no_static_element_interactions -->
+							<div
+								class={[
+									'mt-3 rounded-lg border-t border-hairline pt-2',
+									dropOver === 'snooze' && 'bg-amber-500/10 ring-2 ring-amber-500/30'
+								]}
+								ondragover={(e) => {
+									e.preventDefault();
+									e.stopPropagation();
+									dropOver = 'snooze';
+								}}
+								ondragleave={() => dropOver === 'snooze' && (dropOver = null)}
+								ondrop={(e) => drop(e, 'snooze')}
+							>
+								{@render snoozedToggle()}
+								{#if dragging && dropOver === 'snooze'}
+									<p class="px-3 py-2 text-center text-xs font-semibold muted">
+										{DROP_HINTS.snooze}
+									</p>
+								{/if}
+								{#if !folded.snoozed}
+									<ul class="mt-1.5 space-y-2">
+										{#each snoozed as task (task.id)}
+											{@render taskCard(task)}
+										{/each}
+									</ul>
+								{/if}
+							</div>
+						{/if}
 					</div>
 				{/if}
 			</section>
@@ -775,107 +853,48 @@
 				<div class="card px-6 py-8 text-center">
 					{@render allClearEmblem()}
 					<p class="mt-3 text-base font-extrabold tracking-tight">Your plate is clear</p>
-					<p class="mt-1 text-xs muted">
-						Nothing waiting in To do or Doing right now.
-						{#if byColumn.later.length}
-							{byColumn.later.length} tucked away in Later.
-						{/if}
-					</p>
+					<p class="mt-1 text-xs muted">Nothing waiting in To do right now.</p>
 					<button type="button" class="mt-4 btn-primary" onclick={() => (adding = true)}>
 						+ New task
 					</button>
 				</div>
 			{/if}
 
-			{#each ACTIVE_COLUMNS as [key, label, dot] (key)}
-				{@const items = byColumn[key]}
-				{#if !allClear || items.length > 0}
-					<section aria-label={label}>
-						<div class="mb-2 flex items-center gap-2 px-1">
-							<span aria-hidden="true" class="size-2 rounded-full {dot}"></span>
-							<h2 class="eyebrow">{label}</h2>
-							{#if items.length > 0}
-								<span class="text-xs font-semibold muted tabular-nums">{items.length}</span>
-							{/if}
-						</div>
-						{#if items.length}
-							<ul
-								class="divide-y divide-slate-200/70 overflow-hidden card dark:divide-slate-800/80"
-							>
-								{#each items as task (task.id)}
-									{@const who = task.personId ? person(task.personId) : undefined}
-									{@const isSettled = settled?.id === task.id}
-									<li>
-										<button
-											type="button"
-											data-task-card={task.id}
-											aria-haspopup="dialog"
-											class={[
-												'flex w-full cursor-pointer flex-col items-stretch gap-1.5 border-l-[3px] px-3.5 py-2.5 text-left transition-colors hover:bg-slate-50 sm:flex-row sm:items-center sm:gap-3 dark:hover:bg-slate-800/50',
-												TYPE[task.type].bar,
-												open === task.id && 'bg-blue-500/8',
-												focusedId === task.id && open !== task.id && 'bg-blue-500/5',
-												isSettled && 'anim-card-settle-accent'
-											]}
-											onclick={() => {
-												focusedId = task.id;
-												open = task.id;
-											}}
-										>
-											<div class="flex min-w-0 flex-1 items-start gap-2">
-												<div class="min-w-0 flex-1">
-													<p class="text-sm font-semibold break-words sm:truncate">{task.title}</p>
-													{#if task.reason}
-														<p
-															class="mt-0.5 line-clamp-2 text-xs text-slate-600 sm:line-clamp-1 dark:text-slate-300"
-														>
-															{task.reason}
-														</p>
-													{/if}
-												</div>
-												{#if who}
-													<span class="shrink-0 sm:hidden">
-														<Avatar name={displayName(who)} size="sm" />
-													</span>
-												{/if}
-											</div>
-											<div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
-												<span class="chip {TYPE[task.type].chip}">{TYPE[task.type].label}</span>
-												{#if task.priority !== 'Medium'}
-													<span class="chip {PRIORITY[task.priority]}">{task.priority}</span>
-												{/if}
-												{#if task.dueOn}
-													<span class="chip tabular-nums {dueChipStyle(task.dueOn)}">
-														{dueText(task.dueOn, now)}
-													</span>
-												{/if}
-												{#if key === 'later' && task.snoozedUntil}
-													<span class="chip bg-slate-500/10 muted">
-														Back {wakeText(task.snoozedUntil)}
-													</span>
-												{/if}
-												{#if hasDraft(task)}
-													<span class="chip {DRAFT_CHIP}">Draft</span>
-												{/if}
-												{#if task.assignee !== ME}
-													<span class="chip {AGENT_CHIP}">{assigneeName(task.assignee)}</span>
-												{/if}
-												{#if who}
-													<span class="hidden sm:inline-flex">
-														<Avatar name={displayName(who)} size="sm" />
-													</span>
-												{/if}
-											</div>
-										</button>
-									</li>
-								{/each}
-							</ul>
-						{:else}
-							<p class="px-1 text-xs muted">Nothing here.</p>
+			{#if todo.length || !allClear}
+				<section aria-label="To do">
+					<div class="mb-2 flex items-center gap-2 px-1">
+						<span aria-hidden="true" class="size-2 rounded-full bg-blue-600"></span>
+						<h2 class="eyebrow">To do</h2>
+						{#if todo.length > 0}
+							<span class="text-xs font-semibold muted tabular-nums">{todo.length}</span>
 						{/if}
-					</section>
-				{/if}
-			{/each}
+					</div>
+					{#if todo.length}
+						<ul class="divide-y divide-slate-200/70 overflow-hidden card dark:divide-slate-800/80">
+							{#each todo as task (task.id)}
+								{@render taskRow(task)}
+							{/each}
+						</ul>
+					{:else}
+						<p class="px-1 text-xs muted">Nothing here.</p>
+					{/if}
+				</section>
+			{/if}
+
+			{#if snoozed.length}
+				<section aria-label="Snoozed">
+					{@render snoozedToggle()}
+					{#if !folded.snoozed}
+						<ul
+							class="mt-2 divide-y divide-slate-200/70 overflow-hidden card dark:divide-slate-800/80"
+						>
+							{#each snoozed as task (task.id)}
+								{@render taskRow(task)}
+							{/each}
+						</ul>
+					{/if}
+				</section>
+			{/if}
 
 			<section>
 				{#if byColumn.done.length || byColumn['wont-do'].length}
@@ -894,10 +913,13 @@
 							class="mt-2 divide-y divide-slate-200/70 overflow-hidden card opacity-75 dark:divide-slate-800/80"
 						>
 							{#each [...byColumn.done, ...byColumn['wont-do']] as task (task.id)}
-								<li>
+								<li class="flex items-center pl-3.5">
+									{#if !showArchived}
+										<TaskCheck {task} />
+									{/if}
 									<button
 										type="button"
-										class="flex w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50"
+										class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50"
 										onclick={() => (open = task.id)}
 									>
 										<span

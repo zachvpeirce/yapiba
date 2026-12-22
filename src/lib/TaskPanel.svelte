@@ -14,27 +14,19 @@
 	import { plainText } from '#lib/plain.ts';
 	import {
 		ago,
-		columnOf,
 		dayKey,
 		dueText,
 		isClosed,
-		snoozeTime,
+		isSnoozed,
+		morningOf,
 		wakeText,
 		type Snooze
 	} from '#lib/rules.ts';
-	import {
-		conversation as known,
-		data,
-		person,
-		seen,
-		setStatus,
-		setTaskArchived,
-		snooze,
-		unsnooze
-	} from '#lib/store.svelte.ts';
+	import { conversation as known, data, person, seen, setTaskArchived } from '#lib/store.svelte.ts';
 	import { TYPE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
-	import type { Message, Priority, Status } from '#lib/types.ts';
+	import { finishTask, reopenTask, snoozeTask, wakeTask } from '#lib/taskActions.ts';
+	import type { Message, Priority } from '#lib/types.ts';
 	import { claimInlineUndo, offerUndo } from '#lib/undo.svelte.ts';
 
 	let {
@@ -126,62 +118,20 @@
 		editingReason = false;
 	}
 
-	function changeStatus(value: string) {
+	let pickingDate = $state(false);
+
+	function snoozeFor(when: Snooze | Date, untilReply = false) {
 		if (!task) return;
-		const id = task.id;
-		const before = { status: task.status, snoozedUntil: task.snoozedUntil };
-		if (value === 'later') {
-			snooze(taskId, 'tomorrow');
-			offerUndo('Tucked away until tomorrow', () => {
-				const found = data.tasks.find((t) => t.id === id);
-				if (found) Object.assign(found, before);
-			});
-		} else {
-			setStatus(taskId, value as Status);
-			if (value === 'done') oncompleted?.();
-			if (value === 'done' || value === 'wont-do') {
-				offerUndo(
-					value === 'done' ? 'Marked done' : 'Marked won’t do',
-					() => {
-						const found = data.tasks.find((t) => t.id === id);
-						if (found) Object.assign(found, before);
-					},
-					{ tone: value === 'done' ? 'done' : 'default' }
-				);
-			}
-		}
+		snoozeTask(task.id, when, untilReply);
+		pickingDate = false;
 		flashSaved();
 	}
 
-	function snoozeWithUndo(choice: Snooze) {
-		if (!task) return;
-		const id = task.id;
-		const before = { status: task.status, snoozedUntil: task.snoozedUntil };
-		const wake = snoozeTime(choice, new Date());
-		snooze(id, choice);
-		flashSaved();
-		offerUndo(`Tucked away until ${wakeText(wake)}`, () => {
-			const found = data.tasks.find((t) => t.id === id);
-			if (found) Object.assign(found, before);
-		});
-	}
-
-	/** Closing from the footer shuts the panel, so offer the way back. */
+	/** Closing from the footer shuts the panel. */
 	function finish(status: 'done' | 'wont-do') {
 		if (!task) return;
-		const id = task.id;
-		const title = task.title;
-		const before = { status: task.status, snoozedUntil: task.snoozedUntil };
-		setStatus(id, status);
+		finishTask(task.id, status);
 		if (status === 'done') oncompleted?.();
-		offerUndo(
-			status === 'done' ? `Done: ${title}` : `Set aside: ${title}`,
-			() => {
-				const found = data.tasks.find((t) => t.id === id);
-				if (found) Object.assign(found, before);
-			},
-			{ tone: status === 'done' ? 'done' : 'default' }
-		);
 		dialog?.close();
 	}
 
@@ -217,6 +167,11 @@
 				</span>
 				{#if task.source === 'rule'}
 					<span class="pill-clause text-[10px]">Rule</span>
+				{/if}
+				{#if isClosed(task)}
+					<span class="chip bg-slate-500/10 muted">
+						{task.status === 'done' ? 'Done' : 'Won’t do'}
+					</span>
 				{/if}
 				<span class="text-[11px] muted tabular-nums">Added {ago(task.since, now)}</span>
 				{#if sync.saving}
@@ -365,22 +320,6 @@
 				<!-- Structured properties card -->
 				<div class="card-subtle p-3">
 					<dl class="grid grid-cols-[5.25rem_1fr] items-center gap-x-3 gap-y-2.5">
-						<dt class="eyebrow">Status</dt>
-						<dd>
-							<select
-								class="w-full field !py-1"
-								aria-label="Status"
-								value={columnOf(task, now)}
-								onchange={(e) => changeStatus(e.currentTarget.value)}
-							>
-								<option value="todo">To do</option>
-								<option value="doing">Doing</option>
-								<option value="later">Later</option>
-								<option value="done">Done</option>
-								<option value="wont-do">Won’t do</option>
-							</select>
-						</dd>
-
 						<dt class="eyebrow">Priority</dt>
 						<dd>
 							<div class="grid grid-cols-3 gap-1" role="group" aria-label="Priority">
@@ -485,43 +424,6 @@
 					</dl>
 				</div>
 
-				<!-- One-step snooze -->
-				{#if !isClosed(task)}
-					<div class="space-y-1.5">
-						<div class="flex items-baseline justify-between gap-2">
-							<h3 class="eyebrow">Snooze until</h3>
-							<span class="text-[11px] muted">Moves to Later</span>
-						</div>
-						<div class="grid grid-cols-3 gap-1.5">
-							{#each choices as [choice, label] (choice)}
-								<button type="button" class="btn !px-2" onclick={() => snoozeWithUndo(choice)}>
-									{label}
-								</button>
-							{/each}
-						</div>
-						{#if columnOf(task, now) === 'later' && task.snoozedUntil}
-							<div
-								class="anim-popover flex items-center justify-between gap-2 card-subtle px-2.5 py-1.5 text-xs"
-							>
-								<span class="flex items-center gap-1.5 muted">
-									<span aria-hidden="true" class="size-1.5 rounded-full bg-amber-400"></span>
-									Back {wakeText(task.snoozedUntil)}
-								</span>
-								<button
-									type="button"
-									class="btn-primary min-h-7 pointer-coarse:min-h-10"
-									onclick={() => {
-										unsnooze(task.id);
-										flashSaved();
-									}}
-								>
-									Un-snooze
-								</button>
-							</div>
-						{/if}
-					</div>
-				{/if}
-
 				<!-- Suggested opening line (nudge opener) -->
 				{#if task.opener && !isClosed(task)}
 					<div
@@ -603,14 +505,80 @@
 
 			<UndoBar variant="inline" />
 
-			<footer class="flex items-center gap-2 border-t border-hairline px-4 py-3">
+			{#if !task.archivedAt && !isClosed(task)}
+				<div class="space-y-1.5 border-t border-hairline px-4 pt-2.5">
+					{#if isSnoozed(task, now) && task.snoozedUntil}
+						<p class="flex items-center justify-between gap-2 text-xs muted" role="status">
+							<span>
+								{task.wakeOnReply ? 'Snoozed until they reply, or' : 'Snoozed until'}
+								{wakeText(task.snoozedUntil)}
+							</span>
+							<button
+								type="button"
+								class="btn-quiet min-h-7 px-2 pointer-coarse:min-h-10"
+								onclick={() => wakeTask(taskId)}
+							>
+								Wake now
+							</button>
+						</p>
+					{/if}
+					<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Snooze until">
+						<span class="mr-0.5 eyebrow">Snooze</span>
+						{#each choices as [choice, label] (choice)}
+							<button type="button" class="btn !px-2" onclick={() => snoozeFor(choice)}>
+								{label}
+							</button>
+						{/each}
+						<button
+							type="button"
+							class="toggle !px-2"
+							aria-pressed={pickingDate}
+							aria-expanded={pickingDate}
+							onclick={() => (pickingDate = !pickingDate)}
+						>
+							Pick date
+						</button>
+						{#if task.personId || task.conversationId}
+							<button
+								type="button"
+								class="btn !px-2"
+								title="Comes back when they write, or next week"
+								onclick={() => snoozeFor('next-week', true)}
+							>
+								Until they reply
+							</button>
+						{/if}
+					</div>
+					{#if pickingDate}
+						<input
+							type="date"
+							class="w-full field !py-1"
+							aria-label="Snooze until date"
+							min={dayKey(now, 1)}
+							onchange={(e) => {
+								const day = e.currentTarget.value;
+								// Typing a year passes through dates long gone.
+								const until = day > dayKey(now) ? morningOf(day) : undefined;
+								if (until) snoozeFor(until);
+							}}
+						/>
+					{/if}
+				</div>
+			{/if}
+
+			<footer
+				class={[
+					'flex items-center gap-2 px-4 py-3',
+					(task.archivedAt || isClosed(task)) && 'border-t border-hairline'
+				]}
+			>
 				{#if task.archivedAt}
 					<button class="btn-primary" onclick={() => setTaskArchived(task.id, false)}>
 						Restore
 					</button>
 				{:else}
 					{#if isClosed(task)}
-						<button class="btn" onclick={() => setStatus(task.id, 'todo')}>Reopen</button>
+						<button class="btn" onclick={() => reopenTask(task.id)}>Reopen</button>
 					{:else}
 						<button class="btn-primary" onclick={() => finish('done')}>
 							<svg

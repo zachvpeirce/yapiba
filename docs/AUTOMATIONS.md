@@ -49,6 +49,13 @@ sending to someone closes their reply, follow-up and reach-out tasks.
   "Priority only" alerts follow (`priority: false` takes it back). It marks that message only, so a
   rule on `message.received` marks each new one. The "Priority people" starter rule does this for
   the tiers you list; list yours under `when.tiers`.
+- `task.snooze` takes `choice` (`later`, `tomorrow`, `next-week`), `days`, or `until`
+  (`YYYY-MM-DD`). `untilReply: true` also wakes the task when they write, next week at the latest
+  if no time is given.
+- A task is `todo`, `done` or `wont-do`. An older rule's `doing` is read as `todo`; a
+  `task.status_changed` trigger for `doing` alone never runs.
+- `task.expired` skips snoozed tasks and counts its days from the latest of when the task was
+  made, last moved or came back from a snooze.
 - `task.create` with `unlessOpen: true` adds nothing while an open task of that type is about the
   same person or chat.
 - A target whose rule could only add a task it already added is skipped before any model is

@@ -19,6 +19,7 @@
 	const shortcuts = [
 		{ keys: ['⌘K'], desc: 'Quick jump to people, tasks, or capture' },
 		{ keys: ['N'], desc: 'New task (on the Tasks page)' },
+		{ keys: ['E', 'S', 'X'], desc: 'Done, snooze or won’t do the focused task' },
 		{ keys: ['J', 'K'], desc: 'Move down / up in Messages or People' },
 		{ keys: ['⌘↵'], desc: 'Save note, description, or quick task' },
 		{ keys: [':emoji'], desc: 'Insert emoji by shortcode in replies' },

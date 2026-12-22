@@ -266,7 +266,7 @@
 												<span class="truncate text-xs font-medium">{task.title}</span>
 												{#if task.snoozedUntil}
 													<span class="ml-auto shrink-0 text-[11px] muted">
-														Later · {wakeText(task.snoozedUntil)}
+														Snoozed · {wakeText(task.snoozedUntil)}
 													</span>
 												{/if}
 											</button>

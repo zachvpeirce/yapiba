@@ -3,19 +3,19 @@
  * Keeps lists calm: InboxList surfaces a task only when it is due/past-due, in progress,
  * or recently created / status-changed (persisted via `task.statusChangedAt`).
  */
-import { columnOf, dayKey, isActive, unarchived, urgency } from './rules.ts';
+import { bySnoozeEnd, dayKey, isActive, isSnoozed, unarchived, urgency } from './rules.ts';
 import type { Person, Task } from './types.ts';
 
 const RECENT_MS = 24 * 60 * 60 * 1000;
 
-export type TaskSignalKind = 'past-due' | 'due-today' | 'in-progress' | 'status-changed' | 'recent';
+export type TaskSignalKind = 'past-due' | 'due-today' | 'status-changed' | 'recent';
 
 export type TaskSignal = {
 	task: Task;
 	kind: TaskSignalKind;
 };
 
-/** Active (To do / Doing) tasks for one contact, ordered by urgency. */
+/** Active (open, not snoozed) tasks for one contact, ordered by urgency. */
 export function activeContactTasks(
 	tasks: Task[],
 	people: Person[],
@@ -27,7 +27,7 @@ export function activeContactTasks(
 		.sort(urgency(now));
 }
 
-/** Snoozed (Later) tasks for one contact, ordered by wake time. */
+/** Snoozed tasks for one contact, ordered by wake time. */
 export function snoozedContactTasks(
 	tasks: Task[],
 	people: Person[],
@@ -35,8 +35,8 @@ export function snoozedContactTasks(
 	now: Date
 ): Task[] {
 	return unarchived(tasks, people)
-		.filter((t) => t.personId === personId && columnOf(t, now) === 'later')
-		.sort((a, b) => (a.snoozedUntil?.getTime() ?? 0) - (b.snoozedUntil?.getTime() ?? 0));
+		.filter((t) => t.personId === personId && isSnoozed(t, now))
+		.sort(bySnoozeEnd);
 }
 
 function pickTopSignal(
@@ -53,9 +53,6 @@ function pickTopSignal(
 
 	const dueToday = active.find((t) => t.dueOn === today);
 	if (dueToday) return { task: dueToday, kind: 'due-today' };
-
-	const inProgress = active.find((t) => t.status === 'doing');
-	if (inProgress) return { task: inProgress, kind: 'in-progress' };
 
 	const changed = active.find((t) => {
 		const persisted = t.statusChangedAt?.getTime();
@@ -117,9 +114,8 @@ export function buildInboxTaskSignals(
  * Priority order:
  * 1. Past due date (`dueOn < today`)
  * 2. Due today (`dueOn === today`)
- * 3. Actively in progress (`status === 'doing'`)
- * 4. Status changed within 24h (`statusChangedAt` persisted on the task, or in-session touch)
- * 5. Created or woken from snooze within 24h (skipping undated generic `reply` tasks,
+ * 3. Status changed within 24h (`statusChangedAt` persisted on the task, or in-session touch)
+ * 4. Created or woken from snooze within 24h (skipping undated generic `reply` tasks,
  *    because the inbox row already shows the unanswered dot for those)
  */
 export function inboxTaskSignal(

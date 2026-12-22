@@ -1,6 +1,7 @@
 /** Loading and saving. The owner always comes from the session, never from the browser. */
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { currentStatus } from '../rules.ts';
 import type { Person, Task } from '../types.ts';
 import type { Db } from './db/index.ts';
 import { person, task, user } from './db/schema.ts';
@@ -86,9 +87,10 @@ export const taskSchema = z.object({
 	since: date,
 	dueOn: z.iso.date().optional(),
 	opener: z.string().max(5000).optional(),
-	status: z.enum(['todo', 'doing', 'done', 'wont-do']),
+	status: z.enum(['todo', 'doing', 'done', 'wont-do']).transform(currentStatus),
 	statusChangedAt: date.optional(),
 	snoozedUntil: date.optional(),
+	wakeOnReply: z.boolean().optional(),
 	archivedAt: date.optional(),
 	proposal: z
 		.object({

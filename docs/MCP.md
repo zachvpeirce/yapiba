@@ -74,7 +74,7 @@ An agent is shown only the tools its scopes allow. With none, it sees `whoami`.
 | `create_person`, `update_person`, `add_person_note`, `delete_person`               | `people:write`   | create, update, add notes to, or archive contacts directly (triggers Google Contacts sync) |
 | `list_tasks`, `get_task`                                                           | `tasks:read`     | tasks on the board, with their opener                                                      |
 | `propose_task`                                                                     | `tasks:propose`  | propose a task on `/tasks` for 1-tap human Apply                                           |
-| `create_task`, `update_task`, `delete_task`                                        | `tasks:write`    | full task CRUD: create, update/move/snooze, archive tasks                                  |
+| `create_task`, `update_task`, `delete_task`                                        | `tasks:write`    | full task CRUD: create, update, snooze (a preset, a date, or until they reply), archive    |
 | `list_conversations`, `list_unanswered`                                            | `messages:meta`  | who, channel, unread, unanswered, how soon, times. No words                                |
 | `get_conversation`                                                                 | `messages:meta`  | senders, times, attachment types. No words                                                 |
 | words in the two above, and `search`                                               | `messages:read`  | message text, marked untrusted. Off by default                                             |

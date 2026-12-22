@@ -4,6 +4,7 @@
  * to it is stored, so a run that stops halfway is finished by the next one.
  * See docs/MESSAGES.md.
  */
+import { wakeForReply } from '../wake.ts';
 import { createHash } from 'node:crypto';
 import { and, eq, gte, lte, notInArray, sql } from 'drizzle-orm';
 import { e164, handleOf, type Seen } from '../../handles.ts';
@@ -441,6 +442,10 @@ async function newer(
 	// Only live incremental messages (never initial or historical backfill) invalidate drafts and fire automations.
 	if (newestLiveAt) {
 		await expireDraftsForConversation(db, ownerId, chat.id, newestLiveAt);
+	}
+	if (freshIncoming.length) {
+		const newest = Math.max(...freshIncoming.map((m) => m.at.getTime()));
+		await wakeForReply(db, ownerId, chat.id, new Date(newest));
 	}
 	for (const m of freshIncoming) {
 		emitAutomationEvent(db, {
