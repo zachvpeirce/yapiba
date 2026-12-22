@@ -180,7 +180,8 @@ One file may go with a message, scheduled ones too. Never send the words without
 
 With "Sync read status" on (General settings, off by default) and sending on, what the owner
 reads or marks is marked the same at the source (`syncRead` in `outbox.ts`). Only the owner's
-own taps and screens do this, never an agent, automation or bulk tidy.
+own taps and screens do this, and a rule step with `sync: true`; never an agent's direct change
+or the bulk tidy.
 
 A channel can be switched off in Settings (`server/channels.ts`). Nothing is sent, scheduled or
 read on it, a message scheduled for it is held, and its history stays, marked paused. Every send

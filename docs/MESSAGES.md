@@ -448,6 +448,8 @@ Settings, General. Off by default. It needs sending switched on, since it writes
 - Opening an unread chat marks it read there, up to the newest message the screen had.
 - "Read" and "Unread" taps follow after 30 seconds, and only if the mark still stands, so Undo
   sends nothing. A restart in that time drops it.
+- A rule syncs only where its `conversation.flag` step says `sync: true`
+  ([Automations](AUTOMATIONS.md)).
 - The bulk tidy of old chats, automatic "seen" rules and agents' changes stay here.
 - Beeper: `POST /v1/chats/{id}/read` and `/unread` (Beeper Desktop 4.2.808 or later). Matrix:
   read markers and `m.marked_unread`.

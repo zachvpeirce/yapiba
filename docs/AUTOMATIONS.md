@@ -49,6 +49,9 @@ sending to someone closes their reply, follow-up and reach-out tasks.
   "Priority only" alerts follow (`priority: false` takes it back). It marks that message only, so a
   rule on `message.received` marks each new one. The "Priority people" starter rule does this for
   the tiers you list; list yours under `when.tiers`.
+- `conversation.flag` with `unread: true` or `false` marks the chat here only. Add `sync: true` to
+  mark it in Beeper or Matrix too, which also needs "Sync read status" and sending switched on.
+  Marking read this way may show the other person you read a message you never opened.
 - `task.create` with `unlessOpen: true` adds nothing while an open task of that type is about the
   same person or chat.
 - A target whose rule could only add a task it already added is skipped before any model is

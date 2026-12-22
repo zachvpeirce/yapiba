@@ -2,6 +2,9 @@
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultGeneral, setGeneral } from '../general.ts';
+import { parseAutomationYaml } from '../automations/parser.ts';
+import { dispatchAutomationEventNow } from './automations/events.ts';
+import { createRule } from './automations/store.ts';
 import { beeperSender } from './beeper/send.ts';
 import { standin, type Sending } from './beeper/standin.ts';
 import { setChannel } from './channels.ts';
@@ -109,6 +112,75 @@ describe('syncing read status', () => {
 		syncMarkLater(db, me, 'read', target, beeper(), 50);
 		await settle();
 		expect(sending.marked).toEqual([{ chatId: '!c:pretend', as: 'read', messageId: 'm2' }]);
+	});
+
+	it('syncs a rule step only when it asks, and only a change', async () => {
+		const rule = (extra: string) => `
+name: Read it
+on:
+  kind: message.received
+steps:
+  - action: conversation.flag
+    unread: false
+${extra}`;
+		const run = (id: string) =>
+			dispatchAutomationEventNow(
+				db,
+				{
+					kind: 'message.received',
+					ownerId: me,
+					conversationId: 'c',
+					message: {
+						id,
+						at: at(2),
+						fromMe: false,
+						reaction: false,
+						channel: 'WhatsApp',
+						hasAttachments: false
+					}
+				},
+				undefined,
+				beeper()
+			);
+		await createRule(db, me, { yaml: rule('    sync: true'), enabled: true });
+		await run('m1');
+		await run('m2');
+		expect(sending.marked).toEqual([{ chatId: '!c:pretend', as: 'read', messageId: 'm2' }]);
+		expect(parseAutomationYaml(rule('').replace('unread: false', 'sync: true')).ok).toBe(false);
+	});
+
+	it('keeps a rule without sync here', async () => {
+		await createRule(db, me, {
+			yaml: `
+name: Read it here
+on:
+  kind: message.received
+steps:
+  - action: conversation.flag
+    unread: false
+`,
+			enabled: true
+		});
+		await dispatchAutomationEventNow(
+			db,
+			{
+				kind: 'message.received',
+				ownerId: me,
+				conversationId: 'c',
+				message: {
+					id: 'm2',
+					at: at(2),
+					fromMe: false,
+					reaction: false,
+					channel: 'WhatsApp',
+					hasAttachments: false
+				}
+			},
+			undefined,
+			beeper()
+		);
+		expect(sending.marked).toEqual([]);
+		expect(await markSeen(db, me, ['c'])).toEqual([]);
 	});
 
 	it('sets and clears Matrix read markers', async () => {
