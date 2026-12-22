@@ -9,6 +9,7 @@
 	import UndoBar from '#lib/UndoBar.svelte';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
 	import { displayName } from '#lib/contact.ts';
+	import { openCalendar, openNow } from '#lib/datePicker.ts';
 	import { taskHref } from '#lib/links.ts';
 	import { askChat, fresh } from '#lib/messages.svelte.ts';
 	import { plainText } from '#lib/plain.ts';
@@ -119,6 +120,7 @@
 	}
 
 	let pickingDate = $state(false);
+	let pickingDue = $state(false);
 
 	function snoozeFor(when: Snooze | Date, untilReply = false) {
 		if (!task) return;
@@ -341,30 +343,35 @@
 
 						<dt class="eyebrow">Due</dt>
 						<dd class="space-y-1.5">
-							<div class="flex items-center gap-1.5">
-								<input
-									type="date"
-									class="min-w-0 flex-1 field !py-1"
-									aria-label="Due date"
-									value={task.dueOn ?? ''}
-									onchange={(e) => {
-										task.dueOn = e.currentTarget.value || undefined;
-										flashSaved();
-									}}
-								/>
-								{#if task.dueOn}
-									<button
-										type="button"
-										class="btn-quiet min-h-7 shrink-0 px-2 pointer-coarse:min-h-10"
-										onclick={() => {
-											task.dueOn = undefined;
+							{#if task.dueOn || pickingDue}
+								<div class="flex items-center gap-1.5">
+									<input
+										type="date"
+										class="min-w-0 flex-1 field !py-1"
+										aria-label="Due date"
+										value={task.dueOn ?? ''}
+										onclick={openCalendar}
+										{@attach pickingDue ? openNow : undefined}
+										onchange={(e) => {
+											task.dueOn = e.currentTarget.value || undefined;
 											flashSaved();
 										}}
-									>
-										Clear
-									</button>
-								{/if}
-							</div>
+									/>
+									{#if task.dueOn}
+										<button
+											type="button"
+											class="btn-quiet min-h-7 shrink-0 px-2 pointer-coarse:min-h-10"
+											onclick={() => {
+												task.dueOn = undefined;
+												pickingDue = false;
+												flashSaved();
+											}}
+										>
+											Clear
+										</button>
+									{/if}
+								</div>
+							{/if}
 							<div class="flex flex-wrap gap-1" role="group" aria-label="Due date shortcuts">
 								{#each duePresets as [label, key] (label)}
 									<button
@@ -379,7 +386,17 @@
 										{label}
 									</button>
 								{/each}
-								{#if task.dueOn}
+								{#if !task.dueOn}
+									<button
+										type="button"
+										class="toggle min-h-7 px-2 text-[11px] pointer-coarse:min-h-9"
+										aria-pressed={pickingDue}
+										aria-expanded={pickingDue}
+										onclick={() => (pickingDue = !pickingDue)}
+									>
+										Pick date
+									</button>
+								{:else}
 									<span class="ml-auto self-center text-[11px] font-medium muted">
 										{dueText(task.dueOn, now)}
 									</span>
@@ -387,11 +404,11 @@
 							</div>
 						</dd>
 
-						<dt class="eyebrow">Person</dt>
+						<dt class="eyebrow">Contact</dt>
 						<dd>
 							<select
 								class="w-full field !py-1"
-								aria-label="About whom"
+								aria-label="Contact"
 								value={task.personId ?? ''}
 								onchange={(e) => {
 									task.personId = e.currentTarget.value || undefined;
@@ -399,7 +416,7 @@
 									flashSaved();
 								}}
 							>
-								<option value="">No person</option>
+								<option value="">No contact</option>
 								{#each activePeople as p (p.id)}
 									<option value={p.id}>{displayName(p)}</option>
 								{/each}
@@ -555,6 +572,8 @@
 							class="w-full field !py-1"
 							aria-label="Snooze until date"
 							min={dayKey(now, 1)}
+							onclick={openCalendar}
+							{@attach openNow}
 							onchange={(e) => {
 								const day = e.currentTarget.value;
 								// Typing a year passes through dates long gone.

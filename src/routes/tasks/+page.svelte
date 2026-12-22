@@ -405,7 +405,7 @@
 				type="search"
 				class="w-full field !py-1 sm:max-w-56 sm:min-w-44 sm:flex-1"
 				aria-label="Search tasks"
-				placeholder="Search title, note, or person…"
+				placeholder="Search title, note, or contact…"
 			/>
 			<div class="grid grid-cols-2 gap-1.5 sm:contents">
 				<select bind:value={filter.type} class="field !py-1" aria-label="Task type">
@@ -416,7 +416,7 @@
 					<option value="all">Any priority</option>
 					{#each priorities as p (p)}<option value={p}>{p}</option>{/each}
 				</select>
-				<select bind:value={personFilter} class="field !py-1" aria-label="Filter by person">
+				<select bind:value={personFilter} class="field !py-1" aria-label="Filter by contact">
 					<option value="all">Anyone</option>
 					{#each people as p (p.id)}<option value={p.id}>{displayName(p)}</option>{/each}
 				</select>

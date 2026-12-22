@@ -3,6 +3,7 @@
 	person, snooze, and assignee without crowding the Tasks header or board.
 -->
 <script lang="ts">
+	import { openCalendar, openNow } from '#lib/datePicker.ts';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
 	import { displayName } from '#lib/contact.ts';
 	import { dayKey, type Snooze } from '#lib/rules.ts';
@@ -29,6 +30,7 @@
 	let personId = $state('');
 	let priority = $state<Priority>('Medium');
 	let dueOn = $state('');
+	let pickingDue = $state(false);
 	let remind = $state<Snooze | ''>('');
 	let assignee = $state(ME);
 
@@ -51,6 +53,7 @@
 		personId = '';
 		priority = 'Medium';
 		dueOn = '';
+		pickingDue = false;
 		remind = '';
 		assignee = ME;
 	}
@@ -177,12 +180,16 @@
 				<div class="space-y-1.5">
 					<span class="eyebrow">Due</span>
 					<div class="flex flex-wrap items-center gap-1.5">
-						<input
-							type="date"
-							bind:value={dueOn}
-							class="min-w-36 flex-1 field !py-1"
-							aria-label="Due"
-						/>
+						{#if dueOn || pickingDue}
+							<input
+								type="date"
+								bind:value={dueOn}
+								class="min-w-36 flex-1 field !py-1"
+								aria-label="Due"
+								onclick={openCalendar}
+								{@attach pickingDue ? openNow : undefined}
+							/>
+						{/if}
 						{#each duePresets as [label, key] (label)}
 							<button
 								type="button"
@@ -193,11 +200,24 @@
 								{label}
 							</button>
 						{/each}
-						{#if dueOn}
+						{#if !dueOn}
+							<button
+								type="button"
+								class="toggle min-h-7 px-2 text-[11px] pointer-coarse:min-h-9"
+								aria-pressed={pickingDue}
+								aria-expanded={pickingDue}
+								onclick={() => (pickingDue = !pickingDue)}
+							>
+								Pick date
+							</button>
+						{:else}
 							<button
 								type="button"
 								class="btn-quiet min-h-7 px-1.5 text-[11px] pointer-coarse:min-h-9"
-								onclick={() => (dueOn = '')}
+								onclick={() => {
+									dueOn = '';
+									pickingDue = false;
+								}}
 							>
 								Clear
 							</button>
@@ -207,9 +227,9 @@
 
 				<div class="grid gap-3 sm:grid-cols-2">
 					<label class="block space-y-1">
-						<span class="eyebrow">Person</span>
-						<select bind:value={personId} class="w-full field !py-1" aria-label="About whom">
-							<option value="">No person</option>
+						<span class="eyebrow">Contact</span>
+						<select bind:value={personId} class="w-full field !py-1" aria-label="Contact">
+							<option value="">No contact</option>
 							{#each people as p (p.id)}
 								<option value={p.id}>{displayName(p)}</option>
 							{/each}

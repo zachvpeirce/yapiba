@@ -460,8 +460,8 @@
 					}
 				}}></textarea>
 			<div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-				<select bind:value={taskPerson} class="field" aria-label="About whom">
-					<option value="">No person</option>
+				<select bind:value={taskPerson} class="field" aria-label="Contact">
+					<option value="">No contact</option>
 					{#each activePeople as p (p.id)}
 						<option value={p.id}>{displayName(p)}</option>
 					{/each}
