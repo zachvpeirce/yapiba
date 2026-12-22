@@ -128,7 +128,7 @@ describe('a held message', () => {
 				title: 'Message to Sam Example is waiting',
 				body: 'Not sent. They wrote after you scheduled it.',
 				url: '/thread/chat',
-				tag: 'yap-held:o1',
+				tag: 'yap-unsent:o1',
 				at: at(15, 11).getTime(),
 				keep: true
 			}
@@ -184,6 +184,63 @@ describe('a held message', () => {
 		await tick(at(15, 12, 1));
 		await tick(at(15, 12, 2));
 		expect(read(d)).toHaveLength(2);
+	});
+});
+
+describe('a scheduled message that failed or was never confirmed', () => {
+	async function end(id: string, state: 'failed' | 'unknown', extra: object = {}) {
+		await addHeld(id, at(15, 11), 'The network did not accept it.');
+		await db
+			.update(outbox)
+			.set({ state, wantedAt: at(15, 11), ...extra })
+			.where(and(eq(outbox.ownerId, me), eq(outbox.id, id)));
+	}
+
+	it('is told, saying to check the chat where it may have gone', async () => {
+		const d = await add();
+		await end('f', 'failed');
+		await end('u', 'unknown');
+		await tick();
+		await tick(at(15, 13));
+		const told = read(d).sort((a, b) => a.tag.localeCompare(b.tag));
+		expect(told).toMatchObject([
+			{ title: 'Message to Sam Example did not go', keep: true },
+			{
+				title: 'Message to Sam Example may not have gone',
+				body: 'Check the chat before sending it again. The network did not accept it.'
+			}
+		]);
+	});
+
+	it('says to check the chat with previews off too', async () => {
+		const d = await add({ showPreview: false });
+		await end('u', 'unknown');
+		await tick();
+		expect(read(d)[0].body).toContain('Check the chat before sending it again.');
+	});
+
+	it('leaves out one you sent by tapping Send, a cleared one and an old one', async () => {
+		await add();
+		await end('tapped', 'failed', { wantedAt: null });
+		await end('cleared', 'failed', { cleared: true });
+		await end('old', 'unknown', { updatedAt: at(10, 11) });
+		await tick();
+		expect(sent).toEqual([]);
+	});
+
+	it('is told after it was told as held, if it then fails', async () => {
+		const d = await add();
+		await addHeld('o1');
+		await tick();
+		await db
+			.update(outbox)
+			.set({ state: 'failed', wantedAt: at(15, 11), updatedAt: at(15, 13) })
+			.where(and(eq(outbox.ownerId, me), eq(outbox.id, 'o1')));
+		await tick(at(15, 14));
+		expect(read(d).map((m) => m.title)).toEqual([
+			'Message to Sam Example is waiting',
+			'Message to Sam Example did not go'
+		]);
 	});
 });
 
@@ -264,7 +321,7 @@ describe('birthdays', () => {
 describe('choices and safety', () => {
 	it('follows what each device asked for', async () => {
 		const none = await add({
-			heldMessages: false,
+			unsentMessages: false,
 			dueTasks: false,
 			snoozes: false,
 			birthdays: false

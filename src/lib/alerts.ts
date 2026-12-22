@@ -24,13 +24,13 @@ export type AlertPrefs = {
 	quietStart: string;
 	quietEnd: string;
 	/** Which other things notify a device while Yapiba is closed. Quiet hours hold them back. */
-	heldMessages: boolean;
+	unsentMessages: boolean;
 	dueTasks: boolean;
 	snoozes: boolean;
 	birthdays: boolean;
 };
 
-export const REMINDER_KINDS = ['heldMessages', 'dueTasks', 'snoozes', 'birthdays'] as const;
+export const REMINDER_KINDS = ['unsentMessages', 'dueTasks', 'snoozes', 'birthdays'] as const;
 export type ReminderKind = (typeof REMINDER_KINDS)[number];
 
 /** The choices a subscribed device keeps on the server, for notifying while the app is closed. */
@@ -52,7 +52,7 @@ export const devicePrefs = (p: AlertPrefs): DevicePrefs => ({
 	quietStart: p.quietStart,
 	quietEnd: p.quietEnd,
 	showPreview: p.showPreview,
-	heldMessages: p.heldMessages,
+	unsentMessages: p.unsentMessages,
 	dueTasks: p.dueTasks,
 	snoozes: p.snoozes,
 	birthdays: p.birthdays
@@ -70,7 +70,7 @@ export const DEFAULT_ALERT_PREFS: AlertPrefs = {
 	quietHours: true,
 	quietStart: '22:00',
 	quietEnd: '08:00',
-	heldMessages: true,
+	unsentMessages: true,
 	dueTasks: true,
 	snoozes: true,
 	birthdays: true

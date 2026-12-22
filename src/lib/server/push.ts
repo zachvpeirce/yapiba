@@ -81,7 +81,7 @@ export const prefsSchema = z.object({
 	quietEnd: clock,
 	showPreview: z.boolean(),
 	// Optional, so a screen loaded before these existed can still save.
-	heldMessages: z.boolean().optional(),
+	unsentMessages: z.boolean().optional(),
 	dueTasks: z.boolean().optional(),
 	snoozes: z.boolean().optional(),
 	birthdays: z.boolean().optional()

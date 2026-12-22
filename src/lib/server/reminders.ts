@@ -1,10 +1,10 @@
 /**
- * Notifications about things other than new messages: a scheduled message that was held, a task
+ * Notifications about things other than new messages: a scheduled message that did not go, a task
  * due today, a snooze that ended, a birthday. Each minute it looks at what is true now and tells
  * each device what it has not heard yet, so nothing is lost to a restart, a push service that is
  * down, or quiet hours. Sent like any other push (`push.ts`). See docs/NOTIFICATIONS.md.
  */
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { DEFAULT_ALERT_PREFS, inQuietHours, type ReminderKind } from '../alerts.ts';
 import { displayName } from '../contact.ts';
 import { nextBirthday } from '../people.ts';
@@ -30,8 +30,8 @@ type Item = {
 };
 
 const DAY = 24 * 3600_000;
-/** How long a push service holds a held message for a device that is off. Others: a day. */
-const HELD_TTL = 3 * 24 * 3600;
+/** How long a push service holds one about an unsent message for a device that is off. Others: a day. */
+const UNSENT_TTL = 3 * 24 * 3600;
 /** A snooze that ended longer ago than this is old news, such as after a long stop. */
 const SNOOZE_FRESH = DAY;
 /** Several of one kind at once become one notification. */
@@ -41,13 +41,31 @@ const GROUPED: Partial<Record<ReminderKind, { title: string; body: (n: number) =
 	birthdays: { title: 'Birthdays today', body: (n) => `${n} birthdays today` }
 };
 
-async function heldItems(db: Db, ownerId: string): Promise<Item[]> {
-	const held = await db
+/**
+ * Scheduled messages that did not go, or may not have: held ones, and ones refused or never
+ * confirmed after they were handed over. One you sent by tapping Send is not here.
+ */
+async function unsentItems(db: Db, ownerId: string, now: Date): Promise<Item[]> {
+	const rows = await db
 		.select()
 		.from(outbox)
-		.where(and(eq(outbox.ownerId, ownerId), eq(outbox.state, 'held')));
+		.where(
+			and(
+				eq(outbox.ownerId, ownerId),
+				or(
+					eq(outbox.state, 'held'),
+					and(
+						inArray(outbox.state, ['failed', 'unknown']),
+						isNotNull(outbox.wantedAt),
+						eq(outbox.cleared, false),
+						// Unlike a held one, an old one is history rather than something waiting.
+						gt(outbox.updatedAt, new Date(now.getTime() - DAY))
+					)
+				)
+			)
+		);
 	const items: Item[] = [];
-	for (const row of held) {
+	for (const row of rows) {
 		if (row.problem === PASSED) continue;
 		const [chat] = await db
 			.select()
@@ -55,18 +73,40 @@ async function heldItems(db: Db, ownerId: string): Promise<Item[]> {
 			.where(and(eq(conversation.ownerId, ownerId), eq(conversation.id, row.conversationId)));
 		const [who] = chat ? await contactsOf(db, ownerId, chat) : [];
 		const name = who ? displayName(who) : chat?.title;
+		const said = wording(row.state, name);
 		items.push({
-			kind: 'heldMessages',
-			key: `held:${row.id}`,
+			kind: 'unsentMessages',
+			key: `unsent:${row.id}`,
 			at: row.updatedAt,
-			title: name ? `Message to ${name} is waiting` : 'A scheduled message is waiting',
+			title: said.title,
 			// Our own words about why, never the message.
-			body: `Not sent. ${row.problem ?? ''}`.trim(),
-			plain: 'A scheduled message was not sent. It waits for you.',
+			body: `${said.lead} ${row.problem ?? ''}`.trim(),
+			plain: said.plain,
 			url: chat ? chatPath(chat, who) : '/tasks'
 		});
 	}
 	return items;
+}
+
+function wording(state: string, name: string | null | undefined) {
+	const one = name ? `Message to ${name}` : 'A scheduled message';
+	if (state === 'unknown')
+		return {
+			title: `${one} may not have gone`,
+			lead: 'Check the chat before sending it again.',
+			plain: 'A scheduled message may not have gone. Check the chat before sending it again.'
+		};
+	if (state === 'failed')
+		return {
+			title: `${one} did not go`,
+			lead: 'Not sent.',
+			plain: 'A scheduled message did not go.'
+		};
+	return {
+		title: name ? `${one} is waiting` : 'A scheduled message is waiting',
+		lead: 'Not sent.',
+		plain: 'A scheduled message was not sent. It waits for you.'
+	};
 }
 
 async function ownerData(db: Db, ownerId: string) {
@@ -85,7 +125,7 @@ export async function currentItems(db: Db, ownerId: string, now: Date): Promise<
 	const { people, tasks } = await ownerData(db, ownerId);
 	const today = dayKey(now);
 	const morning = fromHomeInput(`${today}T${String(MORNING_HOUR).padStart(2, '0')}:00`)!;
-	const items = await heldItems(db, ownerId);
+	const items = await unsentItems(db, ownerId, now);
 
 	const open = unarchived(tasks, people) as typeof tasks;
 	for (const t of open) {
@@ -153,7 +193,7 @@ function notices(items: Item[], preview: boolean) {
 					url: item.url,
 					tag: `yap-${item.key}`,
 					at: item.at.getTime(),
-					...(kind === 'heldMessages' && { keep: true })
+					...(kind === 'unsentMessages' && { keep: true })
 				}
 			}));
 		}
@@ -201,12 +241,12 @@ export async function tickReminders(
 				(item) =>
 					prefs[item.kind] &&
 					(had.get(item.key) ?? 0) < item.at.getTime() &&
-					// A device set up this afternoon is not told about this morning. A held message
-					// still waits, however old.
-					(item.kind === 'heldMessages' || item.at >= device.createdAt)
+					// A device set up this afternoon is not told about this morning. A message that did
+					// not go still needs you.
+					(item.kind === 'unsentMessages' || item.at >= device.createdAt)
 			);
 			for (const { items: told, message } of notices(due, prefs.showPreview)) {
-				const ttl = told[0].kind === 'heldMessages' ? HELD_TTL : DAY / 1000;
+				const ttl = told[0].kind === 'unsentMessages' ? UNSENT_TTL : DAY / 1000;
 				// Not taken: it is tried again at the next look.
 				if (!(await deliver(db, device, message, { ...send, ttl }))) break;
 				await db

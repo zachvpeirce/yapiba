@@ -33,7 +33,7 @@
 	];
 
 	const REMINDERS: [ReminderKind, string, string][] = [
-		['heldMessages', 'Held scheduled messages', 'One did not go. It waits until you decide'],
+		['unsentMessages', 'Scheduled messages that did not go', 'Held, refused or never confirmed'],
 		['dueTasks', 'Tasks due today', 'Your own tasks, from 8 in the morning'],
 		['snoozes', 'Snoozes ending', 'When a task of yours comes back'],
 		['birthdays', 'Birthdays', 'On the day, from 8 in the morning']
@@ -210,7 +210,7 @@
 
 	<SectionCard
 		title="When Yapiba is closed"
-		subtitle="New messages, held messages, tasks and birthdays"
+		subtitle="New messages, unsent messages, tasks and birthdays"
 	>
 		<div class="space-y-3">
 			{#if push.practice}

@@ -19,18 +19,21 @@ Turn on **Notify this device**. There is one notification per chat.
 
 It also tells you about these, each of which you can turn off for each device:
 
-| What                   | When                                                      |
-| ---------------------- | --------------------------------------------------------- |
-| Held scheduled message | Within a minute of being held. It stays on screen         |
-| Task due today         | From 8 in the morning. Not one you typed in that same day |
-| Snooze ending          | When your task comes back                                 |
-| Birthday               | From 8 in the morning, unless they are "do not contact"   |
+| What                 | When                                                      |
+| -------------------- | --------------------------------------------------------- |
+| Unsent scheduled one | Held, refused or never confirmed. It stays on screen      |
+| Task due today       | From 8 in the morning. Not one you typed in that same day |
+| Snooze ending        | When your task comes back                                 |
+| Birthday             | From 8 in the morning, unless they are "do not contact"   |
 
+- An unsent scheduled message is told within about a minute. If it may have gone, it says to
+  check the chat before sending again. Ones you send by tapping Send are not included, and refused
+  or unconfirmed ones more than a day old are not either.
 - Only tasks assigned to you. Several of one kind at once make one notification.
-- Quiet hours hold these back until they end, held messages too. Nothing is dropped for that,
+- Quiet hours hold these back until they end, unsent messages too. Nothing is dropped for that,
   except a snooze that ended more than a day ago.
-- With previews off they name no person or task. A held message's text is never sent.
-- A browser or phone set up today is not told about what came up before it, except held messages.
+- With previews off they name no person or task. The message's text is never sent.
+- A browser or phone set up today is not told about what came up before it, except unsent scheduled messages.
 
 - Your Yapiba needs an `https` address. On iPhone or iPad, add it to the Home Screen first.
 - It follows your choices on the screen. The message text shows only with previews on.
