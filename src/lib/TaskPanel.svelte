@@ -1,5 +1,6 @@
 <!-- One task in full, in a side panel. A native dialog gives focus trapping and Escape. -->
 <script lang="ts">
+	import ContactPicker from '#lib/ContactPicker.svelte';
 	import { onMount } from 'svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import ChannelIcon from '#lib/ChannelIcon.svelte';
@@ -16,6 +17,7 @@
 	import {
 		ago,
 		dayKey,
+		dueState,
 		dueText,
 		isClosed,
 		isSnoozed,
@@ -24,7 +26,7 @@
 		type Snooze
 	} from '#lib/rules.ts';
 	import { conversation as known, data, person, seen, setTaskArchived } from '#lib/store.svelte.ts';
-	import { TYPE } from '#lib/style.ts';
+	import { DUE, TYPE, TYPE_CHIP } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
 	import { finishTask, reopenTask, snoozeTask, wakeTask } from '#lib/taskActions.ts';
 	import type { Message, Priority } from '#lib/types.ts';
@@ -39,12 +41,6 @@
 	const task = $derived(data.tasks.find((t) => t.id === taskId));
 	const who = $derived(task?.personId ? person(task.personId) : undefined);
 	const conversation = $derived(task?.conversationId ? known(task.conversationId) : undefined);
-
-	const activePeople = $derived(
-		data.people
-			.filter((p) => !p.archivedAt)
-			.sort((a, b) => displayName(a).localeCompare(displayName(b)))
-	);
 
 	let stored = $state.raw<Message[]>([]);
 	$effect(() => {
@@ -163,9 +159,12 @@
 	{#if task}
 		<div class="flex h-full flex-col">
 			<header class="flex items-center gap-2 border-b border-hairline px-4 py-3">
-				<span class="chip {TYPE[task.type].chip}">
-					<span aria-hidden="true" class="size-1.5 rounded-full {TYPE[task.type].dot}"></span>
-					{TYPE[task.type].label}
+				<span class="chip {TYPE_CHIP}">
+					<span
+						aria-hidden="true"
+						class="size-1.5 rounded-full {DUE[dueState(task.dueOn, now)].dot}"
+					></span>
+					{TYPE[task.type]}
 				</span>
 				{#if task.source === 'rule'}
 					<span class="pill-clause text-[10px]">Rule</span>
@@ -406,21 +405,14 @@
 
 						<dt class="eyebrow">Contact</dt>
 						<dd>
-							<select
-								class="w-full field !py-1"
-								aria-label="Contact"
+							<ContactPicker
 								value={task.personId ?? ''}
-								onchange={(e) => {
-									task.personId = e.currentTarget.value || undefined;
-									if (!task.personId) task.conversationId = undefined;
+								onpick={(id) => {
+									task.personId = id || undefined;
+									if (!id) task.conversationId = undefined;
 									flashSaved();
 								}}
-							>
-								<option value="">No contact</option>
-								{#each activePeople as p (p.id)}
-									<option value={p.id}>{displayName(p)}</option>
-								{/each}
-							</select>
+							/>
 						</dd>
 
 						<dt class="eyebrow">Assigned</dt>

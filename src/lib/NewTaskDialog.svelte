@@ -3,6 +3,7 @@
 	person, snooze, and assignee without crowding the Tasks header or board.
 -->
 <script lang="ts">
+	import ContactPicker from '#lib/ContactPicker.svelte';
 	import { openCalendar, openNow } from '#lib/datePicker.ts';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
 	import { displayName } from '#lib/contact.ts';
@@ -40,12 +41,6 @@
 		['Tomorrow', dayKey(now, 1)],
 		['Next week', dayKey(now, 7)]
 	] as const);
-
-	const people = $derived(
-		data.people
-			.filter((p) => !p.archivedAt)
-			.sort((a, b) => displayName(a).localeCompare(displayName(b)))
-	);
 
 	function reset() {
 		title = '';
@@ -226,15 +221,10 @@
 				</div>
 
 				<div class="grid gap-3 sm:grid-cols-2">
-					<label class="block space-y-1">
+					<div class="space-y-1">
 						<span class="eyebrow">Contact</span>
-						<select bind:value={personId} class="w-full field !py-1" aria-label="Contact">
-							<option value="">No contact</option>
-							{#each people as p (p.id)}
-								<option value={p.id}>{displayName(p)}</option>
-							{/each}
-						</select>
-					</label>
+						<ContactPicker value={personId} onpick={(id) => (personId = id)} />
+					</div>
 
 					<label class="block space-y-1">
 						<span class="eyebrow">Assigned</span>

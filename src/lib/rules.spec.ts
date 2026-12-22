@@ -5,6 +5,7 @@ import {
 	ago,
 	closedBySending,
 	bySnoozeEnd,
+	dueState,
 	wakeText,
 	currentStatus,
 	isActive,
@@ -103,6 +104,12 @@ describe('snoozing', () => {
 		expect(wakeText(tomorrow, now)).toMatch(/\d:00/);
 		expect(wakeText(new Date('2027-01-15T15:00:00Z'), now)).toMatch(/15/);
 		expect(wakeText(new Date('2027-01-15T15:00:00Z'), now)).not.toMatch(/:/);
+	});
+
+	it('colours by how close the due date is', () => {
+		const at = (offset: number) => dueState(dayKey(now, offset), now);
+		expect(dueState(undefined, now)).toBe('none');
+		expect([at(-1), at(0), at(2), at(3)]).toEqual(['past', 'soon', 'soon', 'later']);
 	});
 
 	it('reads the old Doing status as To do', () => {

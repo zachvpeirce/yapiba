@@ -8,9 +8,9 @@
 	import { clock } from '#lib/clock.svelte.ts';
 	import { displayName } from '#lib/contact.ts';
 	import { nextBirthday } from '#lib/people.ts';
-	import { ago, dueText } from '#lib/rules.ts';
+	import { ago, dueState, dueText } from '#lib/rules.ts';
 	import { addPerson, data, tierColor } from '#lib/store.svelte.ts';
-	import { TIER, TIER_DOT, TYPE } from '#lib/style.ts';
+	import { TIER, TIER_DOT, DUE } from '#lib/style.ts';
 	import { buildInboxTaskSignals } from '#lib/taskSignals.ts';
 	import { taskTouched } from '#lib/taskTouch.svelte.ts';
 	import { tierNames } from '#lib/tiers.ts';
@@ -305,16 +305,12 @@
 								{/if}
 								{#if sig}
 									<span
-										class={[
-											'chip max-w-full truncate',
-											sig.kind === 'past-due' || sig.kind === 'due-today'
-												? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-												: 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
-										]}
+										class={['chip max-w-full truncate', DUE[dueState(sig.task.dueOn, now)].chip]}
 									>
 										<span
 											aria-hidden="true"
-											class="size-1.5 shrink-0 rounded-full {TYPE[sig.task.type].dot}"
+											class="size-1.5 shrink-0 rounded-full {DUE[dueState(sig.task.dueOn, now)]
+												.dot}"
 										></span>
 										<span class="truncate">
 											{sig.task.dueOn && (sig.kind === 'past-due' || sig.kind === 'due-today')

@@ -87,6 +87,15 @@ export function dueText(dueOn: string, now: Date): string {
 	return `${past ? 'Was due' : 'Due'} ${date}`;
 }
 
+/** How close a due date is, which is what colours a task: under three days counts as soon. */
+export type DueState = 'none' | 'later' | 'soon' | 'past';
+
+export function dueState(dueOn: string | undefined, now: Date): DueState {
+	if (!dueOn) return 'none';
+	if (dueOn < dayKey(now)) return 'past';
+	return dueOn < dayKey(now, 3) ? 'soon' : 'later';
+}
+
 /** Finished with, one way or the other. */
 export function isClosed(task: Task): boolean {
 	return task.status === 'done' || task.status === 'wont-do';

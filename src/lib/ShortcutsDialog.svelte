@@ -1,7 +1,7 @@
 <!-- Compact keyboard shortcuts and visual legend reference dialog (opened via ? or Command Palette). -->
 <script lang="ts">
 	import StatusMark, { STATUS, type Status } from '#lib/StatusMark.svelte';
-	import { TYPE } from '#lib/style.ts';
+	import { DUE, TYPE, TYPE_CHIP } from '#lib/style.ts';
 	import type { TaskType } from '#lib/types.ts';
 
 	let { open = $bindable(false) }: { open: boolean } = $props();
@@ -89,13 +89,22 @@
 		</section>
 
 		<section>
+			<h3 class="eyebrow">Task colours · due date</h3>
+			<ul class="mt-2 flex flex-wrap gap-1.5">
+				{#each Object.values(DUE) as due (due.label)}
+					<li class="chip {due.chip}">
+						<span aria-hidden="true" class="size-1.5 rounded-full {due.dot}"></span>
+						{due.label}
+					</li>
+				{/each}
+			</ul>
+		</section>
+
+		<section>
 			<h3 class="eyebrow">Task types</h3>
 			<ul class="mt-2 flex flex-wrap gap-1.5">
 				{#each taskTypes as type (type)}
-					<li class="chip {TYPE[type].chip}">
-						<span aria-hidden="true" class="size-1.5 rounded-full {TYPE[type].dot}"></span>
-						{TYPE[type].label}
-					</li>
+					<li class="chip {TYPE_CHIP}">{TYPE[type]}</li>
 				{/each}
 			</ul>
 		</section>

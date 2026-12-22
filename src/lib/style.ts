@@ -1,43 +1,43 @@
 /** Colour carries meaning. Class names are written out so Tailwind can find them. */
 import type { Channel, Priority, TaskType } from './types.ts';
 import type { TierColor } from './tiers.ts';
+import type { DueState } from './rules.ts';
 
-export const TYPE: Record<TaskType, { label: string; chip: string; bar: string; dot: string }> = {
-	reply: {
-		label: 'Reply',
-		chip: 'bg-rose-500/12 text-rose-700 ring-1 ring-inset ring-rose-500/20 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-400/25',
-		bar: 'border-l-rose-500',
-		dot: 'bg-rose-500'
-	},
-	'follow-up': {
-		label: 'Follow up',
-		chip: 'bg-amber-500/15 text-amber-800 ring-1 ring-inset ring-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25',
-		bar: 'border-l-amber-400',
-		dot: 'bg-amber-400'
-	},
-	'reach-out': {
-		label: 'Reach out',
-		chip: 'bg-emerald-500/12 text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25',
-		bar: 'border-l-emerald-500',
-		dot: 'bg-emerald-500'
-	},
-	identity: {
-		label: 'Check',
-		chip: 'bg-sky-500/12 text-sky-700 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/25',
-		bar: 'border-l-sky-500',
-		dot: 'bg-sky-500'
-	},
-	own: {
-		label: 'Task',
-		chip: 'bg-blue-500/12 text-blue-700 ring-1 ring-inset ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-400/25',
+/** A task's type is only named; its colour says how close the due date is. */
+export const TYPE: Record<TaskType, string> = {
+	reply: 'Reply',
+	'follow-up': 'Follow up',
+	'reach-out': 'Reach out',
+	identity: 'Check',
+	own: 'Task',
+	proposal: 'Proposed'
+};
+export const TYPE_CHIP = 'bg-slate-500/10 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300';
+
+export const DUE: Record<DueState, { label: string; chip: string; bar: string; dot: string }> = {
+	none: {
+		label: 'No due date',
+		chip: 'bg-blue-500/12 text-blue-700 ring-1 ring-inset ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-300',
 		bar: 'border-l-blue-500',
 		dot: 'bg-blue-500'
 	},
-	proposal: {
-		label: 'Proposed',
-		chip: 'bg-teal-500/12 text-teal-700 ring-1 ring-inset ring-teal-500/25 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-400/25',
-		bar: 'border-l-teal-500',
-		dot: 'bg-teal-500'
+	later: {
+		label: '3 days or more',
+		chip: 'bg-emerald-500/12 text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300',
+		bar: 'border-l-emerald-500',
+		dot: 'bg-emerald-500'
+	},
+	soon: {
+		label: 'Under 3 days',
+		chip: 'bg-yellow-500/15 text-yellow-800 ring-1 ring-inset ring-yellow-500/30 dark:bg-yellow-500/15 dark:text-yellow-300',
+		bar: 'border-l-yellow-400',
+		dot: 'bg-yellow-400'
+	},
+	past: {
+		label: 'Past due',
+		chip: 'bg-red-500/12 text-red-700 ring-1 ring-inset ring-red-500/25 dark:bg-red-500/15 dark:text-red-300',
+		bar: 'border-l-red-500',
+		dot: 'bg-red-500'
 	}
 };
 

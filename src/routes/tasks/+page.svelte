@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ContactPicker from '#lib/ContactPicker.svelte';
 	import { onMount, tick } from 'svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
@@ -10,7 +11,7 @@
 	import TaskQuick from '#lib/TaskQuick.svelte';
 	import {
 		bySnoozeEnd,
-		dayKey,
+		dueState,
 		dueText,
 		isClosed,
 		isSnoozed,
@@ -21,7 +22,7 @@
 		type Filter
 	} from '#lib/rules.ts';
 	import { data, person } from '#lib/store.svelte.ts';
-	import { AGENT_CHIP, DRAFT_CHIP, PRIORITY, TYPE } from '#lib/style.ts';
+	import { AGENT_CHIP, DRAFT_CHIP, DUE, PRIORITY, TYPE, TYPE_CHIP } from '#lib/style.ts';
 	import { swipe } from '#lib/swipe.ts';
 	import { finishTask, reopenTask, snoozeTask, wakeTask } from '#lib/taskActions.ts';
 	import type { Priority, Status, Task, TaskType } from '#lib/types.ts';
@@ -156,11 +157,6 @@
 		...(closedShown('wont-do') ? byColumn['wont-do'] : [])
 	]);
 	const allClear = $derived(!filtering && !showArchived && todo.length === 0);
-	const people = $derived(
-		data.people
-			.filter((p) => !p.archivedAt)
-			.sort((a, b) => displayName(a).localeCompare(displayName(b)))
-	);
 
 	function markSettled(id: string, tone: 'done' | 'accent' = 'accent') {
 		clearTimeout(settledTimer);
@@ -283,12 +279,6 @@
 
 	const hasDraft = (task: Task) =>
 		data.drafts.some((d) => d.conversationId === task.conversationId);
-
-	const todayKey = $derived(dayKey(now));
-	const dueChipStyle = (due: string) =>
-		due <= todayKey
-			? 'bg-amber-500/15 text-amber-800 ring-1 ring-inset ring-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300'
-			: 'bg-slate-500/10 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300';
 </script>
 
 <svelte:window onkeydown={shortcut} />
@@ -416,10 +406,13 @@
 					<option value="all">Any priority</option>
 					{#each priorities as p (p)}<option value={p}>{p}</option>{/each}
 				</select>
-				<select bind:value={personFilter} class="field !py-1" aria-label="Filter by contact">
-					<option value="all">Anyone</option>
-					{#each people as p (p.id)}<option value={p.id}>{displayName(p)}</option>{/each}
-				</select>
+				<ContactPicker
+					value={personFilter === 'all' ? '' : personFilter}
+					onpick={(id) => (personFilter = id || 'all')}
+					label="Filter by contact"
+					placeholder="Anyone"
+					class="sm:w-44"
+				/>
 				<select bind:value={filter.assignee} class="field !py-1" aria-label="Assigned to">
 					<option value="all">Anyone assigned</option>
 					{#each assignees as a (a)}<option value={a}>{assigneeName(a)}</option>{/each}
@@ -464,7 +457,7 @@
 			data-task-card={task.id}
 			class={[
 				'relative block w-full cursor-pointer card border-l-[3px] py-2.5 pr-2.5 pl-10 text-left transition-[border-color,box-shadow,background-color] duration-150 hover:border-blue-500/70 hover:shadow-sm',
-				TYPE[task.type].bar,
+				isClosed(task) ? 'border-l-slate-400/50' : DUE[dueState(task.dueOn, now)].bar,
 				(isClosed(task) || asleep) && 'opacity-60',
 				open === task.id && 'ring-2 ring-blue-500',
 				focusedId === task.id && open !== task.id && 'ring-2 ring-blue-500/50',
@@ -506,13 +499,15 @@
 						{wakeText(task.snoozedUntil)}
 					</span>
 				{/if}
-				<span class="chip {TYPE[task.type].chip}">{TYPE[task.type].label}</span>
+				{#if task.type !== 'own'}
+					<span class="chip {TYPE_CHIP}">{TYPE[task.type]}</span>
+				{/if}
 				{#if !isClosed(task)}
 					{#if task.priority !== 'Medium'}
 						<span class="chip {PRIORITY[task.priority]}">{task.priority}</span>
 					{/if}
 					{#if task.dueOn}
-						<span class="chip tabular-nums {dueChipStyle(task.dueOn)}">
+						<span class="chip tabular-nums {DUE[dueState(task.dueOn, now)].chip}">
 							{dueText(task.dueOn, now)}
 						</span>
 					{/if}
@@ -577,7 +572,7 @@
 				aria-haspopup="dialog"
 				class={[
 					'flex w-full cursor-pointer flex-col items-stretch gap-1.5 border-l-[3px] py-2.5 pr-3.5 pl-11 text-left transition-colors hover:bg-slate-50 sm:flex-row sm:items-center sm:gap-3 dark:hover:bg-slate-800/50',
-					TYPE[task.type].bar,
+					DUE[dueState(task.dueOn, now)].bar,
 					asleep && 'opacity-60',
 					open === task.id && 'bg-blue-500/8',
 					focusedId === task.id && open !== task.id && 'bg-blue-500/5',
@@ -612,12 +607,14 @@
 							{wakeText(task.snoozedUntil)}
 						</span>
 					{/if}
-					<span class="chip {TYPE[task.type].chip}">{TYPE[task.type].label}</span>
+					{#if task.type !== 'own'}
+						<span class="chip {TYPE_CHIP}">{TYPE[task.type]}</span>
+					{/if}
 					{#if task.priority !== 'Medium'}
 						<span class="chip {PRIORITY[task.priority]}">{task.priority}</span>
 					{/if}
 					{#if task.dueOn}
-						<span class="chip tabular-nums {dueChipStyle(task.dueOn)}">
+						<span class="chip tabular-nums {DUE[dueState(task.dueOn, now)].chip}">
 							{dueText(task.dueOn, now)}
 						</span>
 					{/if}

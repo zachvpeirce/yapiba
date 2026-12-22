@@ -130,7 +130,9 @@ done. `since` only orders. There is no "Doing" or "Later" status; `currentStatus
 reads an old `doing` as `todo`. Snoozed tasks stay visible, muted, under a collapsible "Snoozed",
 the next to come back first. `wakeOnReply` also brings one back when they write
 (`server/wake.ts`). Each task names the entity to act on; `targetOf` in `rules.ts` decides the
-screen. A new kind of task adds a type and a target, not a new list. A card or row has only the
+screen. A new kind of task adds a type and a target, not a new list. A task's colour says how close
+its due date is (`dueState`, `DUE` in `style.ts`), never its type; the wording stays kind ("Was due").
+Contacts are chosen by searching (`ContactPicker.svelte`), never from a full dropdown. A card or row has only the
 done circle, plus snooze and "won't do" on hover (swipe on a touch list); the rest is in
 `TaskPanel.svelte` (side panel). Taps go through `taskActions.ts`, which gives each one Undo.
 
