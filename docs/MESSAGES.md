@@ -80,11 +80,16 @@ kept, taken from the newest message. Nothing stored is ever removed for being ol
 
 - Messages list: 50 conversations at a time, with filters and search done on the server.
 - Search takes each word on its own, in any order ("theo & nad" finds "Nadia, Theo & Theo"):
-  every word must be in the chat's title and names, or all in one message. A word matches from the
+  each word must be in the chat's title and names or in a message, with all the
+  message words in one message ("michael dinner"). A word matches from the
   start of a word; numbers, addresses and unspaced scripts match anywhere (`search.ts`).
 - Search results are ordered by how close the match is, then newest: one-to-one chats by name,
   groups by title, groups by who is in them, then chats that only say the words. Whole words come
-  before beginnings. A chat found by name shows its newest message. ⌘K also puts names first.
+  before beginnings. Chats with some words in their names and the rest in a message come above
+  chats that only say them. A chat found by name alone shows its newest message. ⌘K also puts
+  names first.
+- A word of four letters or more that begins no name may be one letter out ("micheal"): wrong,
+  missing, extra or swapped. Names only, never message text or addresses.
 - A conversation: newest 50 messages, older ones on scrolling up.
 - People and tasks can keep loading whole for now.
 - Checked with made-up volume: thousands of conversations, one with far more than 500

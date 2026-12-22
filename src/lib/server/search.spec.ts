@@ -87,6 +87,25 @@ describe('searching messages', () => {
 		expect(await found('nad nobody')).toEqual([]);
 	});
 
+	it('takes some words from the names and the rest from a message', async () => {
+		expect(await found('michael booked')).toEqual(['titled']);
+		expect(await found('priya planning')).toEqual(['mention']);
+		const [row] = (await search('chen sounds')).rows;
+		expect(row.conversation.id).toBe('person');
+		expect(row.message.text).toBe('Sounds good');
+		// Some of it in the names ranks above only saying it.
+		expect((await search('michael thanks')).rows[0].rank).toBe(6);
+		expect((await search('michael planning')).rows[0].rank).toBe(7);
+	});
+
+	it('forgives a slip in a name, but not in a message', async () => {
+		// Everyone called Michael, and not the chat that only says it.
+		expect(await found('micheal')).toEqual(['person', 'titled', 'crew']);
+		expect(await found('nadja')).toEqual(['trio']);
+		expect(await found('planing')).toEqual([]);
+		expect(await found('micheal sounds')).toEqual(['person']);
+	});
+
 	it('matches from the start of a word', async () => {
 		expect(await found('ann')).toEqual([]);
 		expect(await found('plan')).toEqual(['mention']);

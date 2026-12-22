@@ -9,7 +9,7 @@
 	import Avatar from '#lib/Avatar.svelte';
 	import { displayName } from '#lib/contact.ts';
 	import { dueText, isActive, unarchived, urgency, type Snooze } from '#lib/rules.ts';
-	import { nameRank, searchTerms } from '#lib/search.ts';
+	import { nameRank, nameWords, searchTerms, widen } from '#lib/search.ts';
 	import { addNote, addTask, data, person, setTaskArchived } from '#lib/store.svelte.ts';
 	import { TYPE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
@@ -181,9 +181,10 @@
 		];
 
 		// Names first, so someone who is only mentioned never pushes them off the list.
-		const terms = searchTerms(q);
+		const fullName = (p: (typeof activePeople)[number]) => `${displayName(p)} ${p.nickname ?? ''}`;
+		const terms = widen(searchTerms(q), nameWords(activePeople.map(fullName)));
 		const rank = (p: (typeof activePeople)[number]) =>
-			nameRank(`${displayName(p)} ${p.nickname ?? ''}`, terms) ??
+			nameRank(fullName(p), terms) ??
 			([p.about, p.tier, ...p.labels].some((v) => v.toLowerCase().includes(q)) ? 2 : undefined);
 		const peopleMatches: CommandItem[] = (
 			q
