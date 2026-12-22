@@ -289,6 +289,7 @@
 	let top = before?.top;
 	function scrolled() {
 		if (!scroller) return;
+		markStuck();
 		const distFromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 		scrolledUp = distFromBottom > 220;
 		top = nearEnd() ? undefined : scroller.scrollTop;
@@ -493,6 +494,50 @@
 	});
 
 	const dayOf = (at: Date) => dayText(at, now);
+
+	/**
+	 * The timeline cut into runs, one per day and per channel switch. Each run has its own header,
+	 * which stays at the top while you scroll through it and is pushed away by the next one.
+	 */
+	const runs = $derived.by(() => {
+		const found: {
+			key: string;
+			newDay: boolean;
+			newChannel: boolean;
+			entries: { item: (typeof items)[number]; at: number }[];
+		}[] = [];
+		const seen = new Map<string, number>();
+		for (const [index, item] of items.entries()) {
+			const prev = items[index - 1];
+			const newDay = !prev || dayOf(prev.at) !== dayOf(item.at);
+			const newChannel =
+				item.kind === 'message' &&
+				(prev?.kind !== 'message' || prev.message.conversationId !== item.message.conversationId);
+			if (newDay || newChannel) {
+				// Counted rather than keyed by first message, so loading earlier ones keeps the run.
+				const name = `${dayOf(item.at)} ${item.kind === 'message' ? item.message.conversationId : item.conversation.id}`;
+				const n = seen.get(name) ?? 0;
+				seen.set(name, n + 1);
+				found.push({ key: `${name} ${n}`, newDay, newChannel, entries: [] });
+			}
+			found.at(-1)!.entries.push({ item, at: index });
+		}
+		return found;
+	});
+
+	/** A header at the top names its day, even when the day began further up. */
+	function markStuck() {
+		if (!scroller) return;
+		const edge = scroller.getBoundingClientRect().top;
+		for (const header of scroller.querySelectorAll('[data-run-header]')) {
+			header.toggleAttribute('data-stuck', header.getBoundingClientRect().top - edge < 1);
+		}
+	}
+
+	$effect(() => {
+		void runs;
+		tick().then(markStuck);
+	});
 	const senderName = (senderId: string, name?: string) => {
 		const sender = person(senderId);
 		return sender ? (sender.name.given ?? displayName(sender)) : name;
@@ -1268,76 +1313,93 @@
 								<button class="ml-1 btn !min-h-7" onclick={() => load()}>Try again</button>
 							</p>
 						{/if}
-						{#each items as item, index (item.kind === 'message' ? `${item.message.conversationId} ${item.message.id}` : item.conversation.id)}
-							{@const prev = items[index - 1]}
-							{@const next = items[index + 1]}
-							{@const newDay = !prev || dayOf(prev.at) !== dayOf(item.at)}
-							{@const message = item.kind === 'message' ? item.message : undefined}
-							{@const conversation =
-								item.kind === 'message'
-									? byId.get(item.message.conversationId)!
-									: item.conversation}
-							{@const newChannel =
-								!!message &&
-								(prev?.kind !== 'message' || prev.message.conversationId !== conversation.id)}
-							{#if newDay || newChannel}
-								<div class="my-2.5 flex items-center gap-2.5">
-									<span class="h-px flex-1 bg-slate-200/80 dark:bg-slate-800/80"></span>
-									<div class="flex items-center gap-1.5">
-										{#if newDay}
-											<span class="pill-clause text-[11px] font-semibold muted">
-												{dayOf(item.at)}
-											</span>
-										{/if}
-										{#if message && !single}
-											<ChannelIcon channel={conversation.channel} text={conversation.channel} />
-											{#if otherNumber(conversation)}
-												<span class="text-[11px] muted">{otherNumber(conversation)}</span>
+						{#each runs as run (run.key)}
+							{@const first = run.entries[0].item}
+							{@const channel =
+								first.kind === 'message' ? byId.get(first.message.conversationId)! : undefined}
+							<div class="flex flex-col gap-0.5">
+								<div
+									data-run-header
+									class="group/run pointer-events-none sticky -top-3 z-10 flex items-center gap-2.5 py-2"
+								>
+									<span
+										class="h-px flex-1 bg-slate-200/80 group-data-stuck/run:invisible dark:bg-slate-800/80"
+									></span>
+									<div
+										class="flex items-center gap-1.5 rounded-full border border-hairline surface-panel px-2.5 py-0.5 group-data-stuck/run:shadow-sm"
+									>
+										<span
+											class={[
+												'text-[11px] font-semibold muted',
+												!run.newDay && 'hidden group-data-stuck/run:inline'
+											]}
+										>
+											{dayOf(first.at)}
+										</span>
+										{#if channel && !single}
+											<ChannelIcon channel={channel.channel} text={channel.channel} />
+											{#if otherNumber(channel)}
+												<span class="text-[11px] muted">{otherNumber(channel)}</span>
 											{/if}
 										{/if}
 									</div>
-									<span class="h-px flex-1 bg-slate-200/80 dark:bg-slate-800/80"></span>
+									<span
+										class="h-px flex-1 bg-slate-200/80 group-data-stuck/run:invisible dark:bg-slate-800/80"
+									></span>
 								</div>
-							{/if}
-							{#if !message}
-								<a
-									class="my-2 flex max-w-full items-center gap-2 self-center rounded-xl border border-dashed border-slate-300 surface-panel px-3 py-1.5 text-xs transition-colors hover:border-blue-500 dark:border-slate-700"
-									href={groupHref(conversation.id, id, fromPeople)}
-								>
-									<ChannelIcon channel={conversation.channel} bare tinted />
-									<span class="muted">Group chat</span>
-									<span class="truncate font-semibold">{conversation.title ?? 'Group'}</span>
-									{#if isUnread(conversation)}<StatusMark status="unread" />{/if}
-									{#if conversation.scheduled}<StatusMark status="scheduled" />{/if}
-									{#if hasDraft(conversation.id)}
-										<StatusMark status="drafted" />
-									{:else if data.drafts.some((d) => d.conversationId === conversation.id)}
-										<StatusMark status="suggested" />
+								{#each run.entries as { item, at }, index (item.kind === 'message' ? `${item.message.conversationId} ${item.message.id}` : item.conversation.id)}
+									{@const prev = items[at - 1]}
+									{@const next = items[at + 1]}
+									{@const message = item.kind === 'message' ? item.message : undefined}
+									{@const conversation =
+										item.kind === 'message'
+											? byId.get(item.message.conversationId)!
+											: item.conversation}
+									{#if !message}
+										<a
+											class="my-2 flex max-w-full items-center gap-2 self-center rounded-xl border border-dashed border-slate-300 surface-panel px-3 py-1.5 text-xs transition-colors hover:border-blue-500 dark:border-slate-700"
+											href={groupHref(conversation.id, id, fromPeople)}
+										>
+											<ChannelIcon channel={conversation.channel} bare tinted />
+											<span class="muted">Group chat</span>
+											<span class="truncate font-semibold">{conversation.title ?? 'Group'}</span>
+											{#if isUnread(conversation)}<StatusMark status="unread" />{/if}
+											{#if conversation.scheduled}<StatusMark status="scheduled" />{/if}
+											{#if hasDraft(conversation.id)}
+												<StatusMark status="drafted" />
+											{:else if data.drafts.some((d) => d.conversationId === conversation.id)}
+												<StatusMark status="suggested" />
+											{/if}
+											<span aria-hidden="true" class="muted">›</span>
+										</a>
+									{:else}
+										<MessageBubble
+											message={shownWith(message)}
+											groupedTop={index > 0 && sameGroup(prev, item)}
+											groupedBottom={sameGroup(item, next)}
+											highlighted={highlightedId === message.id}
+											fresh={freshSentIds.includes(message.id)}
+											source={shown?.source}
+											quoteName={message.replyTo &&
+											!message.replyTo.mine &&
+											message.replyTo.senderId
+												? senderName(message.replyTo.senderId, message.replyTo.senderName)
+												: undefined}
+											onreply={canReplyTo(message) ? () => replyTo(message) : undefined}
+											onreact={canReactTo(message)
+												? (key, on) => react(message, key, on)
+												: undefined}
+											onjump={jump}
+											onMine={item.kind === 'message' && item.on
+												? item.on.senderId === 'me'
+												: undefined}
+											from={conversation.kind === 'group' && message.senderId !== 'me'
+												? senderName(message.senderId, message.senderName)
+												: undefined}
+										/>
 									{/if}
-									<span aria-hidden="true" class="muted">›</span>
-								</a>
-							{:else}
-								<MessageBubble
-									message={shownWith(message)}
-									groupedTop={!newDay && !newChannel && sameGroup(prev, item)}
-									groupedBottom={sameGroup(item, next)}
-									highlighted={highlightedId === message.id}
-									fresh={freshSentIds.includes(message.id)}
-									source={shown?.source}
-									quoteName={message.replyTo && !message.replyTo.mine && message.replyTo.senderId
-										? senderName(message.replyTo.senderId, message.replyTo.senderName)
-										: undefined}
-									onreply={canReplyTo(message) ? () => replyTo(message) : undefined}
-									onreact={canReactTo(message) ? (key, on) => react(message, key, on) : undefined}
-									onjump={jump}
-									onMine={item.kind === 'message' && item.on
-										? item.on.senderId === 'me'
-										: undefined}
-									from={conversation.kind === 'group' && message.senderId !== 'me'
-										? senderName(message.senderId, message.senderName)
-										: undefined}
-								/>
-							{/if}
+								{/each}
+							</div>
 						{:else}
 							{#if !shown && !failed}
 								<!-- Calm alternating bubble skeletons while loading -->
