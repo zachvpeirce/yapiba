@@ -163,7 +163,7 @@
 		try {
 			const got = await askInbox({
 				...question(),
-				before: { at: last.message.at, id: last.conversation.id }
+				before: { at: last.conversation.lastAt!, id: last.conversation.id, rank: last.rank }
 			});
 			if (mine !== asking) return;
 			seen(got.rows.map((r) => r.conversation));

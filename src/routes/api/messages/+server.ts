@@ -75,7 +75,7 @@ const body = z.discriminatedUnion('want', [
 		search: z.string().max(200),
 		only: ids.optional(),
 		open: id.optional(),
-		before: place.optional(),
+		before: place.extend({ rank: z.number().int().min(0).max(9).optional() }).optional(),
 		limit
 	}),
 	z.object({

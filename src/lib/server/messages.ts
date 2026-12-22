@@ -3,10 +3,23 @@
  * session. The only things a screen can change are how a conversation is marked (read, needing
  * a reply) and the answer to a link question.
  */
-import { and, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+	and,
+	count,
+	desc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNotNull,
+	ne,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import type { ChatPage, InboxPage, InboxQuery, Mark, Marks, Tidy } from '../inbox.ts';
 import { plainText, previewText } from '../plain.ts';
 import { CALL_TAKEN, callTaken, isReaction } from '../rules.ts';
+import { searchTerms, wordPattern } from '../search.ts';
 import { attachmentLine } from '../files.ts';
 import { looksAutomated } from './classify/automated.ts';
 import { judge, RULES } from './classify/reply.ts';
@@ -369,6 +382,46 @@ const waiting = () =>
 
 const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
+/** Every term is in the text. */
+const hasAll = (text: SQL, terms: string[], whole = false) =>
+	and(
+		...terms.map(
+			// The plain test first: it is far cheaper than the pattern.
+			(term) =>
+				sql`(${text} ilike ${like(term)} and ${text} ~* ${wordPattern(term, '[:alnum:]', whole)})`
+		)
+	)!;
+
+const titled = sql`coalesce(${conversation.title}, '')`;
+
+/** The title, and every name and address of everyone in the chat. */
+const named = sql`concat_ws(' ', ${conversation.title}, (select string_agg(concat_ws(' ',
+	i.name, i.handle, p.data->'name'->>'given', p.data->'name'->>'middle',
+	p.data->'name'->>'family', p.data->>'nickname'), ' ') ${members}))`;
+
+/** A message that says all of it. */
+const saying = (terms: string[]) => hasAll(sql`message.text`, terms);
+
+/** The rank of a chat found only by what was said in it. */
+const SAID = 6;
+
+/**
+ * Lowest first: the person, then a group by its title, then a group by who is in it, then
+ * chats that only mention it. In each, whole words come before beginnings of words.
+ */
+function ranked(terms: string[]): SQL<number> {
+	const direct = sql`${conversation.kind} = 'direct'`;
+	return sql<number>`(case
+		when ${direct} and ${hasAll(named, terms, true)} then 0
+		when ${direct} and ${hasAll(named, terms)} then 1
+		when ${direct} then ${sql.raw(String(SAID))}
+		when ${hasAll(titled, terms, true)} then 2
+		when ${hasAll(titled, terms)} then 3
+		when ${hasAll(named, terms, true)} then 4
+		when ${hasAll(named, terms)} then 5
+		else ${sql.raw(String(SAID))} end)`;
+}
+
 function matching(query: InboxQuery): SQL[] {
 	const found: SQL[] = [];
 	if (query.kind !== 'all') found.push(eq(conversation.kind, query.kind));
@@ -380,17 +433,12 @@ function matching(query: InboxQuery): SQL[] {
 	if (query.only) {
 		found.push(query.only.length ? inArray(conversation.id, query.only) : sql`false`);
 	}
-	const search = query.search.trim();
-	if (search) {
-		const q = like(search);
-		found.push(sql`(${conversation.title} ilike ${q}
-			or exists (select 1 ${members} and (i.name ilike ${q} or i.handle ilike ${q}
-				or concat_ws(' ', p.data->'name'->>'given', p.data->'name'->>'middle',
-					p.data->'name'->>'family') ilike ${q}
-				or p.data->>'nickname' ilike ${q}))
-			or exists (select 1 from message m where m.owner_id = ${conversation.ownerId}
-				and m.conversation_id = ${conversation.id} and not m.deleted and not m.reaction
-				and m.text ilike ${q}))`);
+	const terms = searchTerms(query.search);
+	if (terms.length) {
+		found.push(sql`(${hasAll(named, terms)}
+			or exists (select 1 from message where message.owner_id = ${conversation.ownerId}
+				and message.conversation_id = ${conversation.id} and not message.deleted
+				and not message.reaction and ${saying(terms)}))`);
 	}
 	return found;
 }
@@ -508,7 +556,7 @@ async function senders(db: Db, ownerId: string, ids: (string | null)[]) {
 	};
 }
 
-/** One part of the Messages list: newest first. */
+/** One part of the Messages list: newest first, or closest first while searching. */
 export async function inbox(db: Db, ownerId: string, query: InboxQuery): Promise<InboxPage> {
 	const base = listed(ownerId);
 	const wanted = matching(query);
@@ -518,37 +566,43 @@ export async function inbox(db: Db, ownerId: string, query: InboxQuery): Promise
 		wanted.length && query.open
 			? or(and(...wanted), eq(conversation.id, query.open))
 			: and(...wanted);
-	const before = query.before
+	const terms = searchTerms(query.search);
+	const rank = terms.length ? ranked(terms) : undefined;
+	let before = query.before
 		? sql`(${conversation.lastMessageAt}, ${conversation.id})
 			< (${query.before.at.toISOString()}::timestamptz, ${query.before.id})`
 		: undefined;
+	if (before && rank) {
+		const last = query.before!.rank ?? 0;
+		before = sql`(${rank} > ${last} or (${rank} = ${last} and ${before}))`;
+	}
 	const rows = await db
-		.select()
+		.select({ ...getTableColumns(conversation), rank: rank ?? sql<null>`null` })
 		.from(conversation)
 		.where(and(base, filters, before))
-		.orderBy(desc(conversation.lastMessageAt), desc(conversation.id))
+		.orderBy(...(rank ? [rank] : []), desc(conversation.lastMessageAt), desc(conversation.id))
 		.limit(limit + 1);
 	const more = rows.length > limit;
 	const page = rows.slice(0, limit);
 	const ids = page.map((r) => r.id);
 
-	const search = query.search.trim();
-	const hits =
-		search && ids.length
-			? await db
-					.selectDistinctOn([message.conversationId])
-					.from(message)
-					.where(
-						and(
-							eq(message.ownerId, ownerId),
-							inArray(message.conversationId, ids),
-							eq(message.deleted, false),
-							eq(message.reaction, false),
-							sql`${message.text} ilike ${like(search)}`
-						)
+	// A chat found by its name shows its newest message, not one that happens to say the name.
+	const said = page.filter((r) => r.rank === SAID).map((r) => r.id);
+	const hits = said.length
+		? await db
+				.selectDistinctOn([message.conversationId])
+				.from(message)
+				.where(
+					and(
+						eq(message.ownerId, ownerId),
+						inArray(message.conversationId, said),
+						eq(message.deleted, false),
+						eq(message.reaction, false),
+						saying(terms)
 					)
-					.orderBy(message.conversationId, desc(message.at))
-			: [];
+				)
+				.orderBy(message.conversationId, desc(message.at))
+		: [];
 	const hit = new Map(hits.map((m) => [m.conversationId, m]));
 
 	const people = await membersOf(db, ownerId, ids);
@@ -600,7 +654,8 @@ export async function inbox(db: Db, ownerId: string, query: InboxQuery): Promise
 				conversation: shape(row, people, answered, scheduled, paused),
 				message: shown,
 				/** Only the date of last contact is kept. */
-				dateOnly: row.lastFromMe === null
+				dateOnly: row.lastFromMe === null,
+				...(row.rank !== null && { rank: row.rank })
 			};
 		}),
 		more,
