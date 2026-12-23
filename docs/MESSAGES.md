@@ -83,7 +83,9 @@ kept, taken from the newest message. Nothing stored is ever removed for being ol
 - People and tasks can keep loading whole for now.
 - Checked with made-up volume: thousands of conversations, one with far more than 500
   messages, on desktop and phone sizes.
-- Also fix: an archived person's Messages screen still shows the reply box.
+- Archiving a contact leaves their chats in the Messages list, marked "Archived", so nothing
+  goes missing. Restore them to reply. Agents, automations and notifications leave these chats
+  out.
 
 **Matching handles to contacts:**
 

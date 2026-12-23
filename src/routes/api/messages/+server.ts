@@ -175,7 +175,10 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	const db = await getDb(dev);
 
 	if (asked.want === 'inbox') {
-		return json({ ...(await inbox(db, user.id, asked)), held: await heldNotice(db, user.id) });
+		return json({
+			...(await inbox(db, user.id, asked, { archived: true })),
+			held: await heldNotice(db, user.id)
+		});
 	}
 	if (asked.want === 'hasChat') {
 		return json({ has: await hasDirectChat(db, user.id, asked.person) });
