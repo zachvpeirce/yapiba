@@ -56,7 +56,6 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm test
-      - run: npm run test:login
       - name: The compose files read
         env:
           POSTGRES_PASSWORD: check
@@ -66,9 +65,21 @@ jobs:
             docker compose -f "$file" --profile beeper config --quiet
           done
 
+  # Sign-in against the production build. A job of its own, so that it runs beside `check`.
+  login:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:login
+
   # Each architecture is built and tried on a machine of its own kind, then pushed without a tag.
   image:
-    needs: [check, secrets]
+    needs: [check, login, secrets]
     strategy:
       fail-fast: false
       matrix:
@@ -148,7 +159,7 @@ jobs:
   # It cannot be tried here: it needs a sign-in. This only checks that it builds and that the
   # CLI runs, and the package stays private.
   beeper-image:
-    needs: [check, secrets]
+    needs: [check, login, secrets]
     strategy:
       fail-fast: false
       matrix:
