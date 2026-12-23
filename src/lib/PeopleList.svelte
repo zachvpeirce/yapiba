@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import SearchInput from '#lib/SearchInput.svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import ChannelIcon from '#lib/ChannelIcon.svelte';
 	import { clock } from '#lib/clock.svelte.ts';
@@ -181,13 +182,13 @@
 	</div>
 
 	<div class="mt-2 flex items-center gap-1.5">
-		<input
+		<SearchInput
 			bind:value={search}
 			onkeydown={searchKeydown}
-			type="search"
 			aria-label="Search or add a person"
 			placeholder="Search, or type a new name…"
-			class="min-w-0 flex-1 field !py-1.5"
+			class="min-w-0 flex-1"
+			inputClass="!py-1.5"
 		/>
 		<button
 			type="button"
