@@ -32,7 +32,8 @@ They clear away the chaos, so you can spend that time where it matters most.
 - **Messages** from your Beeper, or (experimental) your own Matrix server: search, "unanswered", replies, reactions and scheduled messages.
   Sending is off until you switch it on.
 - **People**: contacts, notes, tiers and birthdays, with optional two-way Google Contacts sync.
-- **Tasks**: one board for replies, follow-ups and your own to-dos.
+- **Tasks**: replies, follow-ups and your own to-dos, as a board or a list. Mark one done in a tap, or
+  snooze it until a time you pick or until they reply.
 - **Rules**: automations written in YAML, which can use models you choose.
 - **Agents**: AI tools connect over MCP, with only the permissions you give them.
 

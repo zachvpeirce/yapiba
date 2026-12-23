@@ -82,6 +82,8 @@ Planned, not added: shadcn-svelte.
 - `src/lib/undo.svelte.ts`: Undo. Undoing a new task archives it: autosave never deletes, so one
   only taken off the screen comes back
 - `src/lib/people.ts`: combined history, reply target, birthdays; tested in `people.spec.ts`
+- `src/lib/taskActions.ts` (done, snooze, wake, with Undo), `TaskCheck.svelte`, `TaskQuick.svelte`,
+  `swipe.ts`: a task's one-tap controls. `datePicker.ts`: date boxes open their calendar on click
 - `src/lib/{InboxList,PeopleList}.svelte`: left-hand lists, chosen by the root layout
 - `src/lib/inbox.ts`, `messages.svelte.ts`: shapes of the Messages list and a conversation, and
   asking for them in parts. Filtering and search happen on the server (`server/messages.ts`)
