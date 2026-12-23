@@ -149,7 +149,7 @@ export const TIER_DOT: Record<TierColor, string> = {
 };
 
 export const PRIORITY: Record<Priority, string> = {
-	High: 'bg-rose-500/12 text-rose-700 ring-1 ring-inset ring-rose-500/20 dark:bg-rose-500/15 dark:text-rose-300',
+	High: 'bg-orange-500/12 text-orange-700 ring-1 ring-inset ring-orange-500/25 dark:bg-orange-500/15 dark:text-orange-300',
 	Medium: 'bg-slate-500/10 text-slate-600 dark:bg-slate-500/15 dark:text-slate-300',
 	Low: 'text-slate-500 dark:text-slate-400'
 };
