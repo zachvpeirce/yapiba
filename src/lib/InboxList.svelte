@@ -8,14 +8,17 @@
 	import { clock } from '#lib/clock.svelte.ts';
 	import { displayName } from '#lib/contact.ts';
 	import {
+		inboxQuery,
 		NO_FILTER,
 		type InboxFilter,
 		type InboxPage,
 		type InboxRow,
-		type Mark
+		type Mark,
+		type View,
+		type Written
 	} from '#lib/inbox.ts';
 	import { askInbox, fresh } from '#lib/messages.svelte.ts';
-	import { ago, dueState, dueText } from '#lib/rules.ts';
+	import { ago, dueState, dueText, whenText } from '#lib/rules.ts';
 	import StatusMark, { type Status } from '#lib/StatusMark.svelte';
 	import TidyOld from '#lib/TidyOld.svelte';
 	import { buildInboxTaskSignals } from '#lib/taskSignals.ts';
@@ -28,6 +31,7 @@
 		markChats,
 		person,
 		seen,
+		unsentText,
 		writtenIn
 	} from '#lib/store.svelte.ts';
 	import { DUE } from '#lib/style.ts';
@@ -37,34 +41,35 @@
 
 	let filter = $state<InboxFilter>({ ...NO_FILTER });
 	let showMoreFilters = $state(false);
+	let showMenu = $state(false);
 	let filterAnchor = $state<HTMLElement>();
+	let menuAnchor = $state<HTMLElement>();
 	let listScroller = $state<HTMLElement>();
 	let searchInput = $state<HTMLInputElement>();
 	let focusedId = $state<string | null>(null);
 	const now = $derived(clock.now);
 
-	const secondaryToggles = [
+	const views = [
+		['unread', 'Unread', 'unread'],
+		['unanswered', 'Unanswered', 'unanswered'],
+		['written', 'Drafted', 'drafted']
+	] as const;
+	const writtenKinds = [
+		['drafted', 'Yours'],
 		['scheduled', 'Scheduled'],
-		['drafted', 'Draft'],
 		['suggested', 'Suggested']
 	] as const;
 	const marks: Status[] = ['unread', 'unanswered', 'scheduled', 'drafted', 'suggested'];
 
 	const kinds = [
-		['all', 'All'],
 		['direct', 'Direct'],
 		['group', 'Groups']
 	] as const;
 
 	const filtering = $derived(JSON.stringify(filter) !== JSON.stringify(NO_FILTER));
 	const calm = $derived(page.data.general?.calmCounts ?? true);
-	const secondaryCount = $derived(
-		(filter.kind !== 'all' ? 1 : 0) +
-			(filter.channel !== 'all' ? 1 : 0) +
-			(filter.scheduled ? 1 : 0) +
-			(filter.drafted ? 1 : 0) +
-			(filter.suggested ? 1 : 0)
-	);
+	const narrowedBy = $derived(filter.kind !== 'all' || filter.channel !== 'all');
+
 	const suggestedSet = $derived(new Set(data.drafts.map((d) => d.conversationId)));
 	const suggested = $derived([...suggestedSet]);
 	const taskSignals = $derived(buildInboxTaskSignals(data.tasks, data.people, now, taskTouched));
@@ -97,23 +102,20 @@
 
 	function matchesClientFilter(c: InboxRow['conversation']) {
 		if (pinnedOpen && c.id === pinnedOpen) return true;
-		if (filter.unread && !isUnread(c)) return false;
-		if (filter.unanswered && !isUnanswered(c)) return false;
-		return true;
+		if (filter.view === 'unread') return isUnread(c);
+		if (filter.view === 'unanswered') return isUnanswered(c);
+		if (filter.view !== 'written') return true;
+		const is = {
+			drafted: hasDraft(c.id),
+			scheduled: !!c.scheduled,
+			suggested: suggestedSet.has(c.id)
+		};
+		return filter.written ? is[filter.written] : is.drafted || is.scheduled || is.suggested;
 	}
 
 	function question(includePinned = true) {
-		const { kind, channel, unread, unanswered, scheduled, search, drafted } = filter;
-		let only: string[] | undefined = drafted ? writtenIn() : undefined;
-		if (filter.suggested) only = only?.filter((id) => suggested.includes(id)) ?? suggested;
 		return {
-			kind,
-			channel,
-			unread,
-			unanswered,
-			scheduled,
-			search,
-			only,
+			...inboxQuery(filter, writtenIn(), suggested),
 			open: includePinned ? pinnedOpen : undefined
 		};
 	}
@@ -211,6 +213,25 @@
 		return sent ? { ...row, message: sent, dateOnly: false } : row;
 	}
 
+	/** In the Drafted view, the words that have yet to go, in place of the last message. */
+	function waitingToGo({ conversation: { id }, scheduled }: InboxRow) {
+		const only = filter.written;
+		if ((!only || only === 'drafted') && hasDraft(id)) {
+			return { label: 'Draft', text: unsentText(id) ?? 'A file' };
+		}
+		if ((!only || only === 'scheduled') && scheduled) {
+			return {
+				label: `Scheduled ${whenText(scheduled.at, now)}`,
+				text: scheduled.text || 'A file'
+			};
+		}
+		const suggestion = data.drafts.find((d) => d.conversationId === id);
+		if ((!only || only === 'suggested') && suggestion) {
+			return { label: 'Suggested', text: suggestion.text };
+		}
+		return undefined;
+	}
+
 	const rows = $derived(
 		(shown?.rows ?? [])
 			.filter((raw) => matchesClientFilter(raw.conversation))
@@ -228,7 +249,8 @@
 					unanswered: isUnanswered(c),
 					scheduled: !!c.scheduled,
 					drafted: hasDraft(c.id),
-					suggested: suggestedSet.has(c.id)
+					suggested: suggestedSet.has(c.id),
+					waiting: filter.view === 'written' && !filter.search ? waitingToGo(row) : undefined
 				};
 			})
 	);
@@ -304,31 +326,28 @@
 		return `${resolve('/thread/[id]', { id: row.who.id })}?chat=${encodeURIComponent(id)}`;
 	};
 
-	const quickMode = $derived(
-		!filter.unread && !filter.unanswered
-			? 'all'
-			: filter.unread && !filter.unanswered
-				? 'unread'
-				: !filter.unread && filter.unanswered
-					? 'unanswered'
-					: 'both'
-	);
-
-	function setQuickMode(mode: 'all' | 'unread' | 'unanswered') {
-		if (mode === 'all') {
-			filter.unread = false;
-			filter.unanswered = false;
-		} else if (mode === 'unread') {
-			filter.unread = !filter.unread;
-		} else {
-			filter.unanswered = !filter.unanswered;
-		}
+	/** Tapping the one in use turns it off again: there is no separate "All". */
+	function setView(view: View) {
+		filter.view = filter.view === view ? '' : view;
+		filter.written = '';
+	}
+	function setWritten(written: Written) {
+		filter.written = filter.written === written ? '' : written;
 	}
 	const isRootMessages = $derived(page.url.pathname === resolve('/messages'));
 
 	function onInboxKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
+			// With nothing else to close, Escape clears the filters, but only from the list itself.
+			const from = e.target as Node;
+			const inList =
+				from === document.body || filterAnchor?.contains(from) || listScroller?.contains(from);
+			const nothingOpen = !showMoreFilters && !showMenu && !selecting && !swipedId;
+			if (nothingOpen && filtering && inList && !document.querySelector('dialog[open]')) {
+				filter = { ...NO_FILTER };
+			}
 			if (showMoreFilters) showMoreFilters = false;
+			if (showMenu) showMenu = false;
 			if (selecting) stopSelecting();
 			if (swipedId) swipedId = null;
 			if (focusedId) focusedId = null;
@@ -376,169 +395,234 @@
 <svelte:window
 	onkeydown={onInboxKeydown}
 	onpointerdown={(e) => {
-		if (showMoreFilters && !filterAnchor?.contains(e.target as Node)) showMoreFilters = false;
+		const at = e.target as Node;
+		if (showMoreFilters && !filterAnchor?.contains(at)) showMoreFilters = false;
+		if (showMenu && !menuAnchor?.contains(at)) showMenu = false;
 	}}
 />
 
 <!-- Sticky header so search and filters remain reachable while scrolling -->
-<header
-	bind:this={filterAnchor}
-	class="relative shrink-0 border-b border-hairline surface-panel px-3 pt-3 pb-2.5"
->
+<header class="relative shrink-0 border-b border-hairline surface-panel px-3 pt-2 pb-2.5">
 	<div class="flex items-center justify-between gap-2">
-		{#if isRootMessages}
-			<h1 class="text-base font-extrabold tracking-tight">Messages</h1>
-		{:else}
-			<h2 class="text-base font-extrabold tracking-tight">Messages</h2>
-		{/if}
-		<div class="flex items-center gap-1">
+		<div class="flex items-baseline gap-2">
+			{#if isRootMessages}
+				<h1 class="text-base font-extrabold tracking-tight">Messages</h1>
+			{:else}
+				<h2 class="text-base font-extrabold tracking-tight">Messages</h2>
+			{/if}
 			<!-- With calm counts, totals appear only when actively filtering or searching -->
 			{#if !filtering && !calm && shown?.all}
-				<span class="mr-1 text-[11px] font-semibold muted tabular-nums">{shown.all}</span>
+				<span class="text-[11px] font-semibold muted tabular-nums">{shown.all}</span>
 			{/if}
-			{#if filtering}
-				{#if shown}
-					<span class="mr-1 text-[11px] font-semibold muted tabular-nums">
-						{shown.total} of {shown.all}
-					</span>
-				{/if}
-				<button
-					class="btn-quiet !min-h-7 !px-2 pointer-coarse:!min-h-10"
-					onclick={() => (filter = { ...NO_FILTER })}
+		</div>
+		<div class="-mr-1.5 flex items-center">
+			<a
+				class="btn-quiet !min-h-8 w-8 !px-0 pointer-coarse:!min-h-11 pointer-coarse:w-11"
+				href={resolve('/messages/new')}
+				aria-label="New message"
+				title="New message"
+			>
+				<svg
+					aria-hidden="true"
+					viewBox="0 0 24 24"
+					class="size-4.5 fill-none stroke-current stroke-2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
 				>
-					Clear
-				</button>
-			{/if}
-			{#if onquickjump}
+					<path
+						d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M17.500 3.500a2.100 2.100 0 0 1 3 3L12 15l-4 1 1-4z"
+					/>
+				</svg>
+			</a>
+			<div class="relative" bind:this={menuAnchor}>
 				<button
 					type="button"
-					class="btn-quiet !min-h-7 !px-2 lg:hidden pointer-coarse:!min-h-10"
-					aria-label="Quick jump and capture"
-					onclick={onquickjump}
+					class="btn-quiet !min-h-8 w-8 !px-0 pointer-coarse:!min-h-11 pointer-coarse:w-11"
+					aria-label="More actions"
+					title="More actions"
+					aria-expanded={showMenu}
+					onclick={() => (showMenu = !showMenu)}
 				>
-					+ Quick
+					<svg aria-hidden="true" viewBox="0 0 24 24" class="size-4.5 fill-current">
+						<circle cx="5" cy="12" r="1.7" />
+						<circle cx="12" cy="12" r="1.7" />
+						<circle cx="19" cy="12" r="1.7" />
+					</svg>
 				</button>
-			{/if}
-			{#if !selecting}
-				<a
-					class="btn-quiet !min-h-7 !px-2 pointer-coarse:!min-h-10"
-					href={resolve('/messages/new')}
-				>
-					New message
-				</a>
-			{/if}
-			{#if !selecting && rows.length}
-				<button
-					class="btn-quiet !min-h-7 !px-2 pointer-coarse:!min-h-10"
-					onclick={() => (selecting = true)}
-				>
-					Select
-				</button>
-			{/if}
+				{#if showMenu}
+					<div class="anim-popover absolute top-full right-0 z-30 mt-1 w-44 card p-1 shadow-xl">
+						<button
+							type="button"
+							class="btn-quiet w-full !justify-start disabled:opacity-40"
+							disabled={selecting || !rows.length}
+							onclick={() => {
+								selecting = true;
+								showMenu = false;
+							}}
+						>
+							Select chats
+						</button>
+						{#if onquickjump}
+							<button
+								type="button"
+								class="btn-quiet w-full !justify-start lg:hidden"
+								onclick={() => {
+									showMenu = false;
+									onquickjump();
+								}}
+							>
+								Quick add
+							</button>
+						{/if}
+					</div>
+				{/if}
+			</div>
 		</div>
 	</div>
 
-	<div class="relative mt-2">
-		<input
-			bind:this={searchInput}
-			bind:value={filter.search}
-			type="search"
-			maxlength="200"
-			aria-label="Search messages"
-			placeholder="Search people and messages…"
-			class="w-full field !py-1.5"
-		/>
-	</div>
+	<input
+		bind:this={searchInput}
+		bind:value={filter.search}
+		type="search"
+		maxlength="200"
+		aria-label="Search messages"
+		placeholder="Search people and messages…"
+		class="mt-1 w-full field !py-1.5"
+	/>
 
-	<!-- Primary compact filter row: 90% case on one clean line + progressive disclosure for rest -->
-	<div class="mt-2 flex items-center gap-1" role="group" aria-label="Quick filters">
-		<button
-			type="button"
-			class="toggle !min-h-7 flex-1 !px-2 text-[11px] pointer-coarse:!min-h-9"
-			aria-pressed={quickMode === 'all'}
-			onclick={() => setQuickMode('all')}
-		>
-			All
-		</button>
-		<button
-			type="button"
-			class="toggle !min-h-7 flex-1 !px-2 text-[11px] pointer-coarse:!min-h-9"
-			aria-pressed={filter.unread}
-			onclick={() => setQuickMode('unread')}
-		>
-			<StatusMark status="unread" decorative />
-			Unread
-		</button>
-		<button
-			type="button"
-			class="toggle !min-h-7 flex-1 !px-2 text-[11px] pointer-coarse:!min-h-9"
-			aria-pressed={filter.unanswered}
-			onclick={() => setQuickMode('unanswered')}
-		>
-			<StatusMark status="unanswered" decorative />
-			Unanswered
-		</button>
-		<button
-			type="button"
-			class="toggle !min-h-7 !px-2 text-[11px] pointer-coarse:!min-h-9"
-			aria-pressed={showMoreFilters || secondaryCount > 0}
-			aria-expanded={showMoreFilters}
-			aria-label="More filters"
-			title="More filters (channel, groups, scheduled, drafts)"
-			onclick={() => (showMoreFilters = !showMoreFilters)}
-		>
-			<svg
-				aria-hidden="true"
-				viewBox="0 0 24 24"
-				class="size-3.5 fill-none stroke-current stroke-2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
+	<div bind:this={filterAnchor} class="relative mt-2">
+		<div class="flex items-center gap-1">
+			<div class="flex flex-1 gap-1" role="group" aria-label="Show only">
+				{#each views as [view, label, mark] (view)}
+					<button
+						type="button"
+						class="toggle !min-h-7 flex-auto !gap-1 !px-1.5 text-[11px] pointer-coarse:!min-h-9"
+						aria-pressed={filter.view === view}
+						onclick={() => setView(view)}
+					>
+						<StatusMark status={mark} decorative />
+						{label}
+						{#if filter.view === view}<span aria-hidden="true">×</span>{/if}
+					</button>
+				{/each}
+			</div>
+			<button
+				type="button"
+				class="toggle !min-h-7 !px-2 pointer-coarse:!min-h-9"
+				aria-pressed={narrowedBy}
+				aria-expanded={showMoreFilters}
+				aria-label="Filter by chat or channel"
+				title="Filter by chat or channel"
+				onclick={() => (showMoreFilters = !showMoreFilters)}
 			>
-				<path d="M4 6h16M7 12h10M10 18h4" />
-			</svg>
-			{#if secondaryCount > 0}
-				<span class="tabular-nums">{secondaryCount}</span>
-			{/if}
-		</button>
-	</div>
+				<svg
+					aria-hidden="true"
+					viewBox="0 0 24 24"
+					class="size-3.5 fill-none stroke-current stroke-2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M4 6h16M7 12h10M10 18h4" />
+				</svg>
+			</button>
+		</div>
 
-	{#if showMoreFilters}
-		<div
-			class="anim-popover absolute inset-x-3 top-full z-30 mt-1 space-y-2 card p-2.5 shadow-xl"
-			role="region"
-			aria-label="More filters"
-		>
-			<div class="flex gap-1.5">
-				<div class="flex flex-1 gap-1" role="group" aria-label="Kind of chat">
+		{#if showMoreFilters}
+			<div
+				class="anim-popover absolute inset-x-0 top-full z-30 mt-1 space-y-1.5 card p-2.5 shadow-xl"
+				role="region"
+				aria-label="Filter by chat or channel"
+			>
+				<p class="eyebrow">Chats</p>
+				<div class="flex gap-1" role="group" aria-label="Kind of chat">
 					{#each kinds as [kind, label] (kind)}
 						<button
 							type="button"
-							class="toggle min-h-7 flex-1 px-2 text-[11px] pointer-coarse:min-h-9"
+							class="toggle min-h-8 flex-1 px-2 text-[11px] pointer-coarse:min-h-10"
 							aria-pressed={filter.kind === kind}
-							onclick={() => (filter.kind = kind)}
+							onclick={() => (filter.kind = filter.kind === kind ? 'all' : kind)}
 						>
 							{label}
 						</button>
 					{/each}
 				</div>
-				<select bind:value={filter.channel} class="field !py-1 text-xs" aria-label="Channel">
-					<option value="all">All channels</option>
-					{#each shown?.channels ?? [] as c (c)}<option>{c}</option>{/each}
-				</select>
-			</div>
-			<div class="flex gap-1" role="group" aria-label="Scheduled and draft filters">
-				{#each secondaryToggles as [key, label] (key)}
-					<button
-						type="button"
-						class="toggle min-h-7 flex-1 px-2 text-[11px] pointer-coarse:min-h-9"
-						aria-pressed={filter[key]}
-						onclick={() => (filter[key] = !filter[key])}
+				{#if shown?.channels.length}
+					<p class="pt-1 eyebrow">Channel</p>
+					<div
+						class="grid max-h-64 grid-cols-4 gap-1 overflow-y-auto"
+						role="group"
+						aria-label="Channel"
 					>
-						<StatusMark status={key} decorative />
-						{label}
-					</button>
-				{/each}
+						{#each shown.channels.toSorted() as c (c)}
+							<button
+								type="button"
+								class="toggle min-w-0 flex-col !gap-0.5 !px-0.5 py-1.5 text-[10px] [&_svg]:size-4.5"
+								aria-pressed={filter.channel === c}
+								title={c}
+								onclick={() => {
+									filter.channel = filter.channel === c ? 'all' : c;
+									showMoreFilters = false;
+								}}
+							>
+								<span aria-hidden="true">
+									<ChannelIcon channel={c} bare tinted={filter.channel !== c} />
+								</span>
+								<span class="w-full truncate">{c.replace(/^Google /, 'G ')}</span>
+							</button>
+						{/each}
+					</div>
+				{/if}
 			</div>
+		{/if}
+	</div>
+
+	{#if filter.view === 'written'}
+		<div
+			class="mt-1.5 flex gap-1 card-subtle p-1"
+			role="group"
+			aria-label="Kind of drafted message"
+		>
+			{#each writtenKinds as [kind, label] (kind)}
+				<button
+					type="button"
+					class="toggle !min-h-7 flex-auto !gap-1 !px-1.5 text-[11px] pointer-coarse:!min-h-9"
+					aria-pressed={filter.written === kind}
+					onclick={() => setWritten(kind)}
+				>
+					<StatusMark status={kind} decorative />
+					{label}
+					{#if filter.written === kind}<span aria-hidden="true">×</span>{/if}
+				</button>
+			{/each}
+		</div>
+	{/if}
+
+	{#if filtering && shown}
+		<div class="mt-2 flex flex-wrap items-center gap-1.5">
+			<p class="text-[11px] font-semibold muted tabular-nums" role="status">
+				{shown.total}
+				{shown.total === 1 ? 'match' : 'matches'}
+			</p>
+			{#if filter.kind !== 'all'}
+				<button
+					type="button"
+					class="pill-clause min-h-7 cursor-pointer"
+					aria-label="Remove {filter.kind} filter"
+					onclick={() => (filter.kind = 'all')}
+				>
+					{filter.kind === 'group' ? 'Groups' : 'Direct'} <span aria-hidden="true">×</span>
+				</button>
+			{/if}
+			{#if filter.channel !== 'all'}
+				<button
+					type="button"
+					class="pill-clause min-h-7 cursor-pointer"
+					aria-label="Remove {filter.channel} filter"
+					onclick={() => (filter.channel = 'all')}
+				>
+					{filter.channel} <span aria-hidden="true">×</span>
+				</button>
+			{/if}
 		</div>
 	{/if}
 
@@ -774,7 +858,12 @@
 									row.unread ? 'font-medium text-slate-800 dark:text-slate-200' : 'muted'
 								]}
 							>
-								{#if row.dateOnly}
+								{#if row.waiting}
+									<span class="text-teal-700 dark:text-teal-300">
+										<span class="font-medium">{row.waiting.label}:</span>
+										{row.waiting.text}
+									</span>
+								{:else if row.dateOnly}
 									<span class="italic">Older history not loaded</span>
 								{:else}
 									{#if row.message.senderId === 'me' || row.conversation.kind === 'group'}
@@ -828,6 +917,19 @@
 						{/if}
 					</span>
 				</svelte:element>
+
+				<!-- Over the avatar, outside the link: tapping it starts selecting -->
+				{#if !selecting && !swiped}
+					<button
+						type="button"
+						class="absolute top-2.5 left-[15px] z-10 size-9 cursor-pointer rounded-lg hover:ring-2 hover:ring-blue-500"
+						aria-label="Select {row.title}"
+						onclick={() => {
+							selecting = true;
+							picked = [row.conversation.id];
+						}}
+					></button>
+				{/if}
 
 				<!-- Quiet desktop hover triage pill (1-tap with Undo, cleanly swaps with timestamp) -->
 				{#if !selecting}
@@ -916,7 +1018,7 @@
 				{/each}
 			{:else if shown}
 				<li class="px-5 py-10 text-center">
-					{#if shown.all && !filter.search && !secondaryCount && (filter.unread || filter.unanswered)}
+					{#if shown.all && !filter.search && !narrowedBy && (filter.view === 'unread' || filter.view === 'unanswered')}
 						<div
 							aria-hidden="true"
 							class="mx-auto flex size-9 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 ring-1 ring-emerald-500/20 ring-inset dark:text-emerald-400"
@@ -931,14 +1033,10 @@
 							</svg>
 						</div>
 						<p class="mt-2.5 text-xs font-bold">
-							{filter.unread && filter.unanswered
-								? 'All caught up'
-								: filter.unread
-									? 'Nothing unread'
-									: 'Every chat answered'}
+							{filter.view === 'unread' ? 'Nothing unread' : 'Every chat answered'}
 						</p>
 						<p class="mt-1 text-xs muted">
-							{filter.unread && !filter.unanswered
+							{filter.view === 'unread'
 								? 'You have read everything waiting for you.'
 								: 'Nothing waiting on a reply right now.'}
 						</p>

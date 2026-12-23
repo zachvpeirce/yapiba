@@ -200,6 +200,10 @@ export function clearUnsent(screen: string) {
 /** Whether a conversation currently holds an unsent draft. */
 export const hasDraft = (conversationId: string) => !!draftedIds[conversationId];
 
+/** What you wrote and have not sent in a conversation. Empty when only a file waits. */
+export const unsentText = (conversationId: string) =>
+	Object.values(unsent).find((u) => u.conversationId === conversationId && u.text.trim())?.text;
+
 /** The conversations holding something you wrote. */
 export const writtenIn = () => Object.keys(draftedIds);
 

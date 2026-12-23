@@ -348,6 +348,27 @@ async function scheduledOnes(db: Db, ownerId: string, ids: string[]): Promise<Se
 	return new Set(found.map((c) => c.id));
 }
 
+/** The next message waiting to go in each of these conversations. */
+async function nextScheduled(db: Db, ownerId: string, ids: string[]) {
+	if (!ids.length) return new Map<string, { text: string; at: Date }>();
+	const found = await db
+		.selectDistinctOn([outbox.conversationId], {
+			id: outbox.conversationId,
+			text: outbox.text,
+			at: outbox.wantedAt
+		})
+		.from(outbox)
+		.where(
+			and(
+				eq(outbox.ownerId, ownerId),
+				inArray(outbox.conversationId, ids),
+				eq(outbox.state, 'scheduled')
+			)
+		)
+		.orderBy(outbox.conversationId, outbox.wantedAt);
+	return new Map(found.map((m) => [m.id, { text: m.text, at: m.at! }]));
+}
+
 /** How long a "how soon" is worth showing, after their newest message. */
 const FRESH = { now: 86_400_000, day: 2 * 86_400_000 };
 
@@ -463,6 +484,13 @@ function matching(query: InboxQuery, terms: Term[]): SQL[] {
 	// Drafts live on the screen, so it says which conversations have one.
 	if (query.only) {
 		found.push(query.only.length ? inArray(conversation.id, query.only) : sql`false`);
+	}
+	if (query.written) {
+		found.push(
+			query.written.length
+				? or(inArray(conversation.id, query.written), hasScheduled)!
+				: hasScheduled
+		);
 	}
 	if (terms.length) {
 		found.push(sql`(${allSpelt(named, terms)}
@@ -661,6 +689,9 @@ export async function inbox(
 		...hits.map((m) => m.senderId)
 	]);
 
+	const waitingToGo =
+		query.written || query.scheduled ? await nextScheduled(db, ownerId, ids) : undefined;
+
 	const countWhere = async (...extra: (SQL | undefined)[]) =>
 		(
 			await db
@@ -702,7 +733,8 @@ export async function inbox(
 				message: shown,
 				/** Only the date of last contact is kept. */
 				dateOnly: row.lastFromMe === null,
-				...(row.rank !== null && { rank: row.rank })
+				...(row.rank !== null && { rank: row.rank }),
+				...(waitingToGo?.has(row.id) && { scheduled: waitingToGo.get(row.id) })
 			};
 		}),
 		more,

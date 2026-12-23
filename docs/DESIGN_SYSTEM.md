@@ -95,7 +95,7 @@ Layered neutral surfaces replace flat gray backgrounds with crisp architectural 
 
 ### Messages (`/messages`, `/thread/[id]`, `/group/[id]`)
 
-- **Sticky Inbox Header (`InboxList.svelte`)**: Search with instant clear + primary 3-way filter bar (`All` | `Unread` | `Unanswered`) + collapsible `Filters` disclosure (Kind, Channel, Draft, Suggested) + `Select` mode with `Escape` exit & `Deselect all`.
+- **Sticky Inbox Header (`InboxList.svelte`)**: Title with compose and `⋯` (Select chats, and Quick add on phones) icons; search; then `Unread` | `Unanswered` | `Drafted`, one at a time, each turned off by tapping it again (there is no `All`). `Drafted` covers your drafts, scheduled and suggested messages, with a second row to pick one kind, and shows the waiting words in place of the last message. A filter icon holds Direct / Groups and an icon grid of channels, shown afterwards as removable chips beside the match count. Tapping an avatar starts selecting; `Escape` closes menus, then clears the filters.
 - **Smart Inbox Rows**: Clean 2-line default density (Name + time + status mark; Preview + inline channel badge), with a 3rd contextual line **only when high-signal**: `Time-sensitive` / `Reply today`, `Group`, or a **Smart Task Cue** (only when a contact has a due/past-due or recently created/updated task — never noisy on quiet threads).
 - **Streamlined Chat Header**:
   - Compact single-row `PersonHeader` with inline `+ Task` quick button (no permanent 40px row!) and refined `Messages | Profile` segmented switcher.

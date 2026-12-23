@@ -4,42 +4,64 @@
  */
 import type { Channel, Conversation, Message } from './types.ts';
 
+/** One at a time. `written` is anything waiting to be sent: a draft, a scheduled or a suggested message. */
+export type View = '' | 'unread' | 'unanswered' | 'written';
+/** Which of those, when only one kind is wanted. */
+export type Written = '' | 'drafted' | 'scheduled' | 'suggested';
+
 export type InboxFilter = {
 	kind: Conversation['kind'] | 'all';
 	channel: Channel | 'all';
-	unread: boolean;
-	unanswered: boolean;
-	scheduled: boolean;
-	drafted: boolean;
-	suggested: boolean;
+	view: View;
+	/** Only counts while the view is `written`. */
+	written: Written;
 	search: string;
 };
 
 export const NO_FILTER: InboxFilter = {
 	kind: 'all',
 	channel: 'all',
-	unread: false,
-	unanswered: false,
-	scheduled: false,
-	drafted: false,
-	suggested: false,
+	view: '',
+	written: '',
 	search: ''
 };
 
-export type InboxQuery = Pick<
-	InboxFilter,
-	'kind' | 'channel' | 'unread' | 'unanswered' | 'search'
-> & {
+export type InboxQuery = Pick<InboxFilter, 'kind' | 'channel' | 'search'> & {
+	unread: boolean;
+	unanswered: boolean;
 	/** Only conversations with a pending scheduled message. */
 	scheduled?: boolean;
-	/** Only these conversations: the ones holding a draft or suggestion. */
+	/** Only these conversations. */
 	only?: string[];
+	/** Only these conversations, which hold a draft or suggestion, and any with a scheduled message. */
+	written?: string[];
 	/** The conversation on screen, listed even if the filters would drop it. */
 	open?: string;
 	/** Carry on after this row: its chat's latest activity, and its rank while searching. */
 	before?: { at: Date; id: string; rank?: number };
 	limit?: number;
 };
+
+/** What the Messages list asks for. Drafts live on the screen, so it says which chats have one. */
+export function inboxQuery(
+	filter: InboxFilter,
+	drafted: string[],
+	suggested: string[]
+): InboxQuery {
+	const { kind, channel, view, search } = filter;
+	const one = view === 'written' ? filter.written : '';
+	return {
+		kind,
+		channel,
+		search,
+		unread: view === 'unread',
+		unanswered: view === 'unanswered',
+		...(one === 'scheduled' && { scheduled: true }),
+		...(one === 'drafted' && { only: drafted }),
+		...(one === 'suggested' && { only: suggested }),
+		...(view === 'written' && !one && { written: [...new Set([...drafted, ...suggested])] })
+	};
+}
 
 export type InboxRow = {
 	conversation: Conversation;
@@ -49,6 +71,8 @@ export type InboxRow = {
 	dateOnly: boolean;
 	/** While searching: how close the match is, lowest first. */
 	rank?: number;
+	/** The next message waiting to go, when the list was asked for what is written. */
+	scheduled?: { text: string; at: Date };
 };
 
 export type InboxPage = {
