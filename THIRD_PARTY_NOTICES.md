@@ -100,7 +100,6 @@ These are used unmodified. Their source is where they are published:
 - es-errors@1.3.0 (MIT)
 - es-module-lexer@2.3.2 (MIT)
 - es-object-atoms@1.1.2 (MIT)
-- esbuild@0.18.20 (MIT)
 - esbuild@0.25.12 (MIT)
 - esbuild@0.28.2 (MIT)
 - escape-html@1.0.3 (MIT)
@@ -2301,7 +2300,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-### esbuild@0.18.20, esbuild@0.25.12, esbuild@0.28.2
+### esbuild@0.25.12, esbuild@0.28.2
 
 ````text
 MIT License
