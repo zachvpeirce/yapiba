@@ -5,6 +5,7 @@ import {
 	compareSemver,
 	formatBuildLabel,
 	formatBuildTooltip,
+	newestReleaseTag,
 	normalizeVersion,
 	parseSemver,
 	shortCommit
@@ -43,6 +44,13 @@ describe('version helpers', () => {
 		expect(checkTagMatchesVersion('0.1.0', '0.1.0').ok).toBe(false);
 		expect(checkTagMatchesVersion('v0.2.0', '0.1.0').ok).toBe(false);
 		expect(checkTagMatchesVersion('v0.1', '0.1.0').ok).toBe(false);
+	});
+
+	it('picks the newest release tag by number, not by text or order', () => {
+		expect(newestReleaseTag(['v0.10.0', 'v0.9.0', 'v0.2.1'])).toBe('v0.10.0');
+		expect(newestReleaseTag(['v1.0.0', 'v0.9.9'])).toBe('v1.0.0');
+		expect(newestReleaseTag(['v0.1.0', 'v9.0.0-rc1', 'vnext', '2.0.0'])).toBe('v0.1.0');
+		expect(newestReleaseTag([])).toBeNull();
 	});
 
 	it('normalizes commit SHAs and formats display labels', () => {
