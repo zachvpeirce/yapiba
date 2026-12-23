@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { defaultGeneral, setGeneral } from '../../general.ts';
 import { emptyContact, splitName } from '../../contact.ts';
-import { NO_FILTER } from '../../inbox.ts';
+import { inboxQuery, NO_FILTER } from '../../inbox.ts';
 import type { Person } from '../../types.ts';
 import { openDb, type Db } from '../db/index.ts';
 import { channelIdentity, conversation, ingestState, message } from '../db/schema.ts';
@@ -37,7 +37,7 @@ import { gvAccount, gvChat, history, settle, standin, type Pretend } from './sta
 const NOW = new Date('2026-12-07T18:00:00Z');
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY);
-const query = { ...NO_FILTER };
+const query = inboxQuery(NO_FILTER, [], []);
 
 let db: Db;
 let owner = 0;

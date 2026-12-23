@@ -410,3 +410,33 @@ it('counts a scheduled reply on another direct chat with the same contact as ans
 	expect(wa.scheduled).toBeUndefined();
 	expect(sms.scheduled).toBe(true);
 });
+
+it('lists what is written: the chats named and those with a message waiting to go', async () => {
+	await db.insert(conversation).values(
+		['drafted', 'quiet'].map((id) => ({
+			ownerId: me,
+			id,
+			accountId: 'wa',
+			chatId: `!${id}:pretend`,
+			channel: 'WhatsApp',
+			kind: 'direct' as const
+		}))
+	);
+	await db.update(conversation).set({ lastMessageAt: NOW }).where(eq(conversation.ownerId, me));
+	await schedule();
+	const page = async (written: string[]) =>
+		inbox(
+			db,
+			me,
+			{ kind: 'all', channel: 'all', unread: false, unanswered: false, search: '', written },
+			{ archived: true }
+		);
+	const both = await page(['drafted']);
+	expect(both.rows.map((r) => r.conversation.id).sort()).toEqual(['chat', 'drafted']);
+	expect(both.total).toBe(2);
+	expect(both.rows.find((r) => r.conversation.id === 'chat')?.scheduled).toEqual({
+		text: 'Happy birthday',
+		at: PICKED
+	});
+	expect((await page([])).rows.map((r) => r.conversation.id)).toEqual(['chat']);
+});
