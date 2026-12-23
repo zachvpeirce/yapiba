@@ -82,7 +82,8 @@ describe('general settings', () => {
 			timeZone: 'UTC',
 			calmCounts: true,
 			startScreen: 'tasks',
-			scheduleJitter: true
+			scheduleJitter: true,
+			syncReadStatus: false
 		});
 		vi.stubEnv('TZ', 'Europe/Paris');
 		expect((await readGeneral(db, me)).timeZone).toBe('Europe/Paris');
@@ -100,7 +101,8 @@ describe('general settings', () => {
 			phoneCountry: 'JP',
 			calmCounts: false,
 			startScreen: 'messages',
-			scheduleJitter: false
+			scheduleJitter: false,
+			syncReadStatus: false
 		});
 		expect(timeZone()).toBe('Asia/Tokyo');
 

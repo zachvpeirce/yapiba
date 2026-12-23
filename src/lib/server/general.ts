@@ -22,7 +22,8 @@ const FIELDS = {
 	phoneCountry: z.string().refine(isCountry, 'That is not a country code.'),
 	calmCounts: z.boolean(),
 	startScreen: z.enum(START_SCREENS),
-	scheduleJitter: z.boolean()
+	scheduleJitter: z.boolean(),
+	syncReadStatus: z.boolean()
 };
 
 /** Null puts a setting back to its default. */

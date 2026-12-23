@@ -16,6 +16,8 @@ export type General = {
 	startScreen: (typeof START_SCREENS)[number];
 	/** Scheduled messages go 1 to 3 minutes off the picked time. */
 	scheduleJitter: boolean;
+	/** True: chats you read or mark here are marked the same way at the message source. */
+	syncReadStatus: boolean;
 };
 
 export function isTimeZone(name: string): boolean {
@@ -41,7 +43,8 @@ export function defaultGeneral(): General {
 		timeZone: tz && isTimeZone(tz) ? tz : 'UTC',
 		calmCounts: true,
 		startScreen: 'tasks',
-		scheduleJitter: true
+		scheduleJitter: true,
+		syncReadStatus: false
 	};
 }
 

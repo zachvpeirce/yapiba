@@ -49,7 +49,8 @@ import {
 	Refused,
 	scheduleMessage,
 	senderFor,
-	sendMessage
+	sendMessage,
+	syncRead
 } from '../outbox.ts';
 import { Declined, propose } from '../proposals.ts';
 import { load as loadRecords, save as saveRecords } from '../records.ts';
@@ -60,6 +61,18 @@ const DAY_MS = 86_400_000;
 /** A sweep gives up after this many failures in a row: the model is probably away. */
 const MAX_FAILURES_IN_A_ROW = 3;
 const PASSIVE_STEPS = new Set(['set', 'branch', 'stop', 'decision.ask', 'agent.run']);
+
+/** Whether marking it would change what the owner sees: unread to read, or the other way. */
+async function readChanges(db: Db, ownerId: string, id: string, unread: boolean) {
+	const [row] = await db
+		.select()
+		.from(convTable)
+		.where(and(eq(convTable.ownerId, ownerId), eq(convTable.id, id)));
+	if (!row) return false;
+	if (unread) return !row.markedUnread;
+	const unseen = !row.seenAt || (!!row.lastMessageAt && row.lastMessageAt > row.seenAt);
+	return row.markedUnread || (row.unreadCount > 0 && unseen);
+}
 
 export type AutomationEventPayload = {
 	kind:
@@ -1223,7 +1236,8 @@ async function runStepsForTarget(
 					step.soon && `soon=${step.soon}`,
 					step.needsReply !== undefined && `needsReply=${step.needsReply}`,
 					step.unread !== undefined && `unread=${step.unread}`,
-					step.priority !== undefined && `priority=${step.priority}`
+					step.priority !== undefined && `priority=${step.priority}`,
+					step.sync && 'sync'
 				].filter(Boolean);
 				const summary = `Flag conversation (${parts.join(', ') || 'no-op'})`;
 				previews.push(summary);
@@ -1248,6 +1262,11 @@ async function runStepsForTarget(
 						newlyPriority = !was?.priorityAt || was.priorityAt < anchor;
 						set.priorityAt = anchor;
 					} else if (step.priority === false) set.priorityAt = null;
+					// Asked before the mark below, so the source hears only of a change.
+					const changes =
+						step.sync && step.unread !== undefined
+							? await readChanges(db, ownerId, target.conversation.id, step.unread)
+							: false;
 					if (step.unread === true) set.markedUnread = true;
 					else if (step.unread === false) {
 						set.markedUnread = false;
@@ -1259,6 +1278,15 @@ async function runStepsForTarget(
 						.where(and(eq(convTable.ownerId, ownerId), eq(convTable.id, target.conversation.id)));
 					announce();
 					if (newlyPriority) notifyPriority(db, ownerId, target.conversation.id);
+					if (changes) {
+						await syncRead(
+							db,
+							ownerId,
+							step.unread ? 'unread' : 'read',
+							[{ id: target.conversation.id, at: anchor }],
+							opts.beeperSender
+						);
+					}
 				}
 				trace.push({
 					index: stepIndex,

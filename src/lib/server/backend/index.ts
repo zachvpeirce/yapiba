@@ -176,6 +176,13 @@ export interface MessageSender {
 	): Promise<{ chatId: string; pendingId: string }>;
 	/** Puts your reaction on a message, or takes it off. A repeat must change nothing. */
 	react(chatId: string, messageId: string, key: string, on: boolean): Promise<void>;
+	/**
+	 * Marks a chat read up to a message, which the network may tell the others. A repeat must
+	 * change nothing. Absent means the source cannot.
+	 */
+	markRead?(chatId: string, messageId: string): Promise<void>;
+	/** Marks a chat unread for you. It takes no read receipt back. */
+	markUnread?(chatId: string): Promise<void>;
 	/** Whether a stored chat with this account id is one this can send in. */
 	owns?(accountId: string): boolean;
 	/** Whether a chat can be started on this account. Absent means none can. */

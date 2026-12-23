@@ -272,6 +272,8 @@ const leafStepSchema = z.discriminatedUnion('action', [
 		soon: z.enum(['now', 'day']).optional(),
 		needsReply: z.boolean().optional(),
 		unread: z.boolean().optional(),
+		/** Marks it the same way at the message source. Needs `unread` and "Sync read status". */
+		sync: z.boolean().optional(),
 		/** Marks the newest message as priority, so "priority only" alerts notify. */
 		priority: z.boolean().optional()
 	}),
@@ -376,6 +378,12 @@ function checkStepTree(
 				checkStepTree(c.steps, depth + 1, [...at, 'cases', cIdx, 'steps'], ctx)
 			);
 			if (step.else) checkStepTree(step.else, depth + 1, [...at, 'else'], ctx);
+		} else if (step.action === 'conversation.flag' && step.sync && step.unread === undefined) {
+			ctx.addIssue({
+				code: 'custom',
+				path: [...at, 'sync'],
+				message: 'sync needs unread: true or false'
+			});
 		} else if (step.action === 'proposal.create') {
 			if (step.kind === 'task' && !step.title) {
 				ctx.addIssue({
