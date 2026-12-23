@@ -19,6 +19,7 @@ import { DEMO_USER, demoAnswer, isDemo, startDemo } from '#lib/server/demo.ts';
 import { allowTokenForms } from '#lib/server/formOrigin.ts';
 import { endFeed } from '#lib/server/feed.ts';
 import { startTimer } from '#lib/server/google/connection.ts';
+import { startReminders } from '#lib/server/reminders.ts';
 import { startSchedule, stopSchedule } from '#lib/server/schedule.ts';
 import { ensureUser } from '#lib/server/records.ts';
 import { dataDir, enforceLive, markRunning } from '#lib/server/live.ts';
@@ -51,6 +52,7 @@ export const init: ServerInit = () => {
 		startTimer(() => getDb(dev), dev);
 		startIngest(() => getDb(dev), dev);
 		startSchedule(() => getDb(dev));
+		startReminders(() => getDb(dev));
 		startAutomations(() => getDb(dev));
 	});
 	stopOnSignal(letGo);

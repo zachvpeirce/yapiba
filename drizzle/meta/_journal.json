@@ -57,6 +57,13 @@
       "when": 1797822586908,
       "tag": "0007_ambiguous_true_believers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797980768431,
+      "tag": "0008_blue_cammi",
+      "breakpoints": true
     }
   ]
 }

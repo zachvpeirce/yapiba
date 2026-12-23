@@ -1,7 +1,5 @@
-import { createECDH, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-// @ts-expect-error No types; it comes with web-push, which encrypts with it.
-import ece from 'http_ece';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ALERT_PREFS, devicePrefs } from '../alerts.ts';
 import { beeperReader } from './backend/beeper.ts';
@@ -21,36 +19,15 @@ import {
 	signOutDevice,
 	subscribe,
 	subscriptionSchema,
-	unsubscribe,
-	type PushMessage
+	unsubscribe
 } from './push.ts';
+import { device } from './push.standin.ts';
 import { ensureUser } from './records.ts';
 import { resetLeader, runAsLeader } from './singleton.ts';
 
 const NOON = new Date('2026-12-15T19:00:00Z');
 const NIGHT = new Date('2026-12-15T07:00:00Z');
 const prefs = { ...devicePrefs(DEFAULT_ALERT_PREFS), includeUnlinked: true };
-
-/** A pretend device: its keys, and what it can read of what was sent to it. */
-function device(name = 'one') {
-	const ecdh = createECDH('prime256v1');
-	ecdh.generateKeys();
-	const auth = randomBytes(16);
-	return {
-		endpoint: `https://push.example.com/send/${name}`,
-		keys: { p256dh: ecdh.getPublicKey('base64url'), auth: auth.toString('base64url') },
-		read: (body: Uint8Array): PushMessage =>
-			JSON.parse(
-				ece
-					.decrypt(Buffer.from(body), {
-						version: 'aes128gcm',
-						privateKey: ecdh,
-						authSecret: auth.toString('base64url')
-					})
-					.toString('utf8')
-			)
-	};
-}
 
 type Sent = { url: string; headers: Record<string, string>; body: Uint8Array };
 let sent: Sent[] = [];

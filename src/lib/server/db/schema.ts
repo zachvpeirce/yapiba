@@ -790,6 +790,23 @@ export const pushSent = pgTable(
 	(t) => [primaryKey({ columns: [t.ownerId, t.conversationId] })]
 );
 
+/**
+ * What each device has already been reminded of (`server/reminders.ts`). Kept per device, since
+ * one in quiet hours is told later than another.
+ */
+export const pushReminded = pgTable(
+	'push_reminded',
+	{
+		ownerId: userId('owner_id'),
+		deviceId: text('device_id').notNull(),
+		/** What it was about, such as `held:<id>`. */
+		key: text('key').notNull(),
+		/** When that came up. A later time for the same thing is told again. */
+		at: at('at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.ownerId, t.deviceId, t.key] })]
+);
+
 // CONTACTS: every address book beside Google's own tables. Written only by the server.
 
 /** Which person here is which contact in an address book. */
