@@ -126,6 +126,12 @@ export function beeperSender(
 				throw new SendError(why, true);
 			}
 		},
+		async markRead(chatId, messageID) {
+			await call(`/v1/chats/${encodeURIComponent(chatId)}/read`, { messageID });
+		},
+		async markUnread(chatId) {
+			await call(`/v1/chats/${encodeURIComponent(chatId)}/unread`, {});
+		},
 		async react(chatId, messageId, key, on) {
 			const one = `${messages(chatId)}/${encodeURIComponent(messageId)}/reactions`;
 			const answer = on

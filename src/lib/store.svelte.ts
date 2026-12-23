@@ -332,7 +332,7 @@ export function markRead(conversations: Conversation[]) {
 	for (const c of unread) data.read[c.id] = c.lastAt?.getTime() ?? 0;
 	pruneRecord(data.read);
 	// If this does not arrive, the mark comes back next time.
-	askSeen(unread.map((c) => c.id)).catch(() => {});
+	askSeen(unread.map((c) => ({ id: c.id, at: c.lastAt ?? new Date(0) }))).catch(() => {});
 }
 
 const contactOf = (c: Conversation) =>

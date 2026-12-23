@@ -151,6 +151,24 @@
 		</div>
 	</SectionCard>
 
+	<SectionCard title="Read status">
+		<div class="flex items-center justify-between gap-3">
+			<div>
+				<p class="text-xs font-bold">Sync read status</p>
+				<p class="text-xs muted">
+					Chats you read or mark here are marked the same way in Beeper or Matrix. People may see
+					that you’ve read their message. Works while sending is switched on.
+				</p>
+			</div>
+			<Switch
+				label="Sync read status"
+				checked={settings.syncReadStatus}
+				disabled={saving}
+				onchange={() => set('syncReadStatus', String(!settings.syncReadStatus))}
+			/>
+		</div>
+	</SectionCard>
+
 	<SectionCard title="Scheduled messages">
 		<div class="flex items-center justify-between gap-3">
 			<div>

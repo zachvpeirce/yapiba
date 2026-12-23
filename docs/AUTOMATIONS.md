@@ -56,6 +56,9 @@ sending to someone closes their reply, follow-up and reach-out tasks.
   `task.status_changed` trigger for `doing` alone never runs.
 - `task.expired` skips snoozed tasks and counts its days from the latest of when the task was
   made, last moved or came back from a snooze.
+- `conversation.flag` with `unread: true` or `false` marks the chat here only. Add `sync: true` to
+  mark it in Beeper or Matrix too, which also needs "Sync read status" and sending switched on.
+  Marking read this way may show the other person you read a message you never opened.
 - `task.create` with `unlessOpen: true` adds nothing while an open task of that type is about the
   same person or chat.
 - A target whose rule could only add a task it already added is skipped before any model is

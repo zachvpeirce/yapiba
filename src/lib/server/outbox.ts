@@ -4,10 +4,11 @@
  * scheduled one is tried again only while it certainly has not gone and is not yet late.
  * See docs/MESSAGES.md and docs/SCHEDULING.md.
  */
-import { and, asc, count, eq, gt, inArray, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { displayName } from '../contact.ts';
 import type { InboxPage, Outgoing } from '../inbox.ts';
 import { MAX_FILE } from '../files.ts';
+import { general } from '../general.ts';
 import { closedBySending, sendTime, SOONEST } from '../rules.ts';
 import { supportsReactions, supportsReplies } from '../channels.ts';
 import { activeBackend } from './backend/active.ts';
@@ -1094,6 +1095,85 @@ export async function reactTo(
 			)
 		);
 	return { myReactions: mine };
+}
+
+/** Longer than an Undo is offered for. */
+export const UNDO_WINDOW = 30_000;
+
+export type ReadTarget = { id: string; at: Date };
+
+/**
+ * Tells the message source that chats were read, or marked unread, where the owner asks for that
+ * ("Sync read status") and has sending on. `at` is the newest message the screen had, so one
+ * that arrived since is not reported as read. Best effort: what fails is not tried again.
+ */
+export async function syncRead(
+	db: Db,
+	ownerId: string,
+	action: 'read' | 'unread',
+	targets: ReadTarget[],
+	sender?: MessageSender
+) {
+	if (!general().syncReadStatus) return;
+	const source = sender ?? (await senderFor(db, ownerId));
+	if (!source) return;
+	for (const { id, at } of targets) {
+		try {
+			const chat = await chatOf(db, ownerId, id);
+			if (!canReach(source, chat.accountId)) continue;
+			if (!(await channelOn(db, ownerId, chat.channel))) continue;
+			if (action === 'unread') {
+				await source.markUnread?.(chat.chatId);
+				continue;
+			}
+			const [newest] = await db
+				.select({ id: message.id })
+				.from(message)
+				.where(
+					and(eq(message.ownerId, ownerId), eq(message.conversationId, id), lte(message.at, at))
+				)
+				.orderBy(desc(message.at), desc(message.id))
+				.limit(1);
+			if (newest) await source.markRead?.(chat.chatId, newest.id);
+		} catch {
+			// The chat is still marked here. Nothing about it is logged.
+		}
+	}
+}
+
+/**
+ * The same for a mark that offers Undo: it waits, then tells the source only what still stands.
+ * A restart in that time drops it.
+ */
+export function syncMarkLater(
+	db: Db,
+	ownerId: string,
+	action: 'read' | 'unread',
+	targets: ReadTarget[],
+	sender?: MessageSender,
+	wait = UNDO_WINDOW
+) {
+	if (!general().syncReadStatus) return;
+	setTimeout(async () => {
+		try {
+			const standing: ReadTarget[] = [];
+			for (const target of targets) {
+				const [row] = await db
+					.select({ seenAt: conversation.seenAt, markedUnread: conversation.markedUnread })
+					.from(conversation)
+					.where(and(eq(conversation.ownerId, ownerId), eq(conversation.id, target.id)));
+				if (!row) continue;
+				const stands =
+					action === 'unread'
+						? row.markedUnread
+						: !row.markedUnread && !!row.seenAt && row.seenAt >= target.at;
+				if (stands) standing.push(target);
+			}
+			await syncRead(db, ownerId, action, standing, sender);
+		} catch {
+			// As above.
+		}
+	}, wait).unref();
 }
 
 /** Takes one copy of a reaction out of the list: others may have used the same one. */

@@ -9,9 +9,11 @@ import { GeneralError, saveGeneral } from '#lib/server/general.ts';
 import type { Actions } from './$types';
 
 /** A form sends words. An empty one puts the setting back to its default. */
+const SWITCHES = ['calmCounts', 'scheduleJitter', 'syncReadStatus'];
+
 function read(name: string, value: string): unknown {
 	if (!value) return null;
-	if (name === 'calmCounts' || name === 'scheduleJitter') return value === 'true';
+	if (SWITCHES.includes(name)) return value === 'true';
 	return value;
 }
 
