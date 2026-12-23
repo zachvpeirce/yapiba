@@ -135,5 +135,7 @@ console.log(
 console.log('');
 console.log('Next (ask the user before pushing or deploying):');
 console.log(`  git push origin main --follow-tags`);
-console.log(`  # The tag publishes the images as :latest, :${tag}, :${next} and :sha-<commit>`);
+console.log(`  # The tag publishes the images as :${tag}, :${next} and :sha-<commit>,`);
+console.log(`  # and as :latest if it is the newest release. It also drafts the GitHub release:`);
+console.log(`  # edit the notes and publish it`);
 console.log(`  # Confirm ${tag} appears in Settings once you run the new image`);
