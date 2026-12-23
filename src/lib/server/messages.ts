@@ -245,13 +245,15 @@ const members = sql`from participant pa
 	left join person p on p.owner_id = i.owner_id and p.id = i.contact_id and i.confirmed
 	where pa.owner_id = ${conversation.ownerId} and pa.conversation_id = ${conversation.id}`;
 
-/** A conversation is hidden once everyone in it is archived. */
+/** Every conversation with something in it. */
 const listed = (ownerId: string) =>
-	and(
-		eq(conversation.ownerId, ownerId),
-		isNotNull(conversation.lastMessageAt),
-		sql`not coalesce((select bool_and(p.data->>'archivedAt' is not null) ${members}), false)`
-	)!;
+	and(eq(conversation.ownerId, ownerId), isNotNull(conversation.lastMessageAt))!;
+
+/**
+ * Not everyone in it is archived. Your own screens list those chats too, so none goes missing.
+ * Agents, automations and notifications leave them out.
+ */
+const someoneActive = sql`not coalesce((select bool_and(p.data->>'archivedAt' is not null) ${members}), false)`;
 
 /** You asked for a reply, and nothing has been said since. */
 const flagged = sql`coalesce(${conversation.lastMessageAt} <= ${conversation.needsReplyAt}, false)`;
@@ -508,9 +510,14 @@ async function senders(db: Db, ownerId: string, ids: (string | null)[]) {
 	};
 }
 
-/** One part of the Messages list: newest first. */
-export async function inbox(db: Db, ownerId: string, query: InboxQuery): Promise<InboxPage> {
-	const base = listed(ownerId);
+/** One part of the Messages list: newest first. `archived` is for your own screen. */
+export async function inbox(
+	db: Db,
+	ownerId: string,
+	query: InboxQuery,
+	{ archived = false } = {}
+): Promise<InboxPage> {
+	const base = archived ? listed(ownerId) : and(listed(ownerId), someoneActive)!;
 	const wanted = matching(query);
 	const limit = Math.min(query.limit ?? PAGE, 500);
 	// The open conversation stays listed: reading it must not make it jump away.

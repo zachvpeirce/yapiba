@@ -745,6 +745,9 @@
 							>
 								{row.title}
 							</span>
+							{#if row.who?.archivedAt}
+								<span class="chip shrink-0 bg-slate-500/10 muted">Archived</span>
+							{/if}
 							<span
 								class={[
 									'flex shrink-0 items-center gap-1.5 transition-opacity duration-150',

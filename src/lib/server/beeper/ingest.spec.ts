@@ -804,12 +804,15 @@ describe('reading in parts', () => {
 		expect((await stored(stranger.id)).at(-1)!.text).toBe(html);
 	});
 
-	it('hides a conversation once everyone in it is archived, but not from their screen', async () => {
+	it('keeps an archived contact’s chat on your screen, and out of the rest', async () => {
 		await addContacts({ ...contact('alex', 'Alex Rivera', ['+15555550101']), archivedAt: NOW });
 		await run(pretend());
 		await linkHandles(db, me);
-		const page = await inbox(db, me, query);
-		expect(page.all).toBe(2);
+		// What agents, automations and notifications are given.
+		expect((await inbox(db, me, query)).all).toBe(2);
+		const mine = await inbox(db, me, query, { archived: true });
+		expect(mine.all).toBe(3);
+		expect(mine.rows.some((r) => r.conversation.participantIds.includes('alex'))).toBe(true);
 		expect((await chat(db, me, { person: 'alex' })).messages.length).toBeGreaterThan(0);
 	});
 
