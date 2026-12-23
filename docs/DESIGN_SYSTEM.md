@@ -46,7 +46,8 @@ Layered neutral surfaces replace flat gray backgrounds with crisp architectural 
 ### Semantic Accent System
 
 - **Brand / Focus (`blue`)**: Active navigation, primary actions, sent message bubbles, focus rings.
-- **Attention / Gentle Timing (`amber`)**: `Time-sensitive`, `Due today`, `Was due …`, scheduled/held notices, Beeper warnings.
+- **Attention / Gentle Timing (`amber`)**: `Time-sensitive`, scheduled/held notices, Beeper warnings.
+- **Task due dates**: `blue` none, `emerald` 3 days or more, `yellow` under 3 days, `red` past (`DUE` in `style.ts`). `orange` is High priority, so `red` only ever means past due.
 - **Suggestions / Agents (`teal` / `sky`)**: Clearly distinguishes suggested replies (`teal`) from agent assignment (`sky`) so two different concepts never share the same color.
 - **Task Type Accents**:
   - `reply` → Rose hairline stripe & soft rose tint
@@ -69,14 +70,17 @@ Layered neutral surfaces replace flat gray backgrounds with crisp architectural 
 
 ## 3. Core Reusable Primitives (`src/lib/`)
 
-| Primitive                        | Purpose                                                                                                                                                                                                                                                |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `RichText.svelte` + `linkify.ts` | Safe, zero-`{@html}` rich text renderer: `http(s)://` and `www.` links (with clean display shortening for very long URLs), `mailto:` email links, optional `tel:` links, preserving whitespace/newlines cleanly.                                       |
-| `CopyButton.svelte`              | Subtle icon button that copies text to clipboard with inline check feedback (used on phones, emails, addresses, handles, messages, agent tokens, redirect URIs).                                                                                       |
-| `SectionCard.svelte`             | Standardized structured card with consistent eyebrow/title, optional icon/badge, right-aligned header actions, and optional collapsible disclosure. Used across Profiles, Settings, and designed for future Automation Rule cards.                     |
-| `EmojiPicker.svelte`             | Lightweight, lazy-loaded (`loadEmoji()`) searchable emoji popover for the message composer & quick reactions.                                                                                                                                          |
-| `CommandPalette.svelte`          | Global `⌘K` / `Ctrl+K` quick-jump & fast-capture dialog (jump to people, tasks, sections; add a task or person note in < 10s from anywhere).                                                                                                           |
-| `taskSignals.ts`                 | Pure, tested helper deciding when a contact's task is important enough to surface in `InboxList` (due today / past due date, actively in `doing`, or created/changed recently) vs staying calmly out of the way, plus sorting active tasks by urgency. |
+| Primitive                              | Purpose                                                                                                                                                                                                                            |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RichText.svelte` + `linkify.ts`       | Safe, zero-`{@html}` rich text renderer: `http(s)://` and `www.` links (with clean display shortening for very long URLs), `mailto:` email links, optional `tel:` links, preserving whitespace/newlines cleanly.                   |
+| `CopyButton.svelte`                    | Subtle icon button that copies text to clipboard with inline check feedback (used on phones, emails, addresses, handles, messages, agent tokens, redirect URIs).                                                                   |
+| `SectionCard.svelte`                   | Standardized structured card with consistent eyebrow/title, optional icon/badge, right-aligned header actions, and optional collapsible disclosure. Used across Profiles, Settings, and designed for future Automation Rule cards. |
+| `EmojiPicker.svelte`                   | Lightweight, lazy-loaded (`loadEmoji()`) searchable emoji popover for the message composer & quick reactions.                                                                                                                      |
+| `CommandPalette.svelte`                | Global `⌘K` / `Ctrl+K` quick-jump & fast-capture dialog (jump to people, tasks, sections; add a task or person note in < 10s from anywhere).                                                                                       |
+| `taskSignals.ts`                       | Pure, tested helper deciding when a contact's task is important enough to surface in `InboxList` (due today / past due date, or created/changed recently) vs staying calmly out of the way, plus sorting active tasks by urgency.  |
+| `TaskCheck.svelte`, `TaskQuick.svelte` | The done circle on a task card or row, and the snooze / won't do pair shown on hover.                                                                                                                                              |
+| `ContactPicker.svelte`                 | Search box for choosing one contact by name, number or address. Use it wherever a contact is picked.                                                                                                                               |
+| `datePicker.ts`                        | Opens the calendar wherever a date box is clicked.                                                                                                                                                                                 |
 
 ---
 
@@ -85,14 +89,14 @@ Layered neutral surfaces replace flat gray backgrounds with crisp architectural 
 ### Tasks (`/tasks` + `TaskPanel.svelte`)
 
 - **Single-row calm header**: Title, **Board / List** view toggle, compact `Filters` popover trigger (with active filter chips + text search!), and `+ New task` primary button (opening a focused inline/popover quick-add with `N` shortcut).
-- **Smart Column Width Hierarchy**: Active columns (`To do`, `Doing`, `Later`) claim full width on desktop. Closed columns (`Done`, `Won't do`) sit in a **sleek collapsed right-hand rail** (showing counts + drop targets for drag-to-complete; one click expands either column).
-- **Card rules preserved**: Zero interactive buttons on task cards — the whole card opens `TaskPanel`. Clean 2-level hierarchy with distinct semantic tints (agent assignment in `sky`, suggested reply in `teal`, kind due badges in soft `amber`/`slate`).
-- **TaskPanel drawer**: Borderless-feel editable title, editable `reason` (renders clickable `<RichText>` when reading!), visible `opener` chip with copy/use, structured Properties card (with `Today`/`Tomorrow`/`Next week`/`Clear` due presets), one-step Snooze row, and rich Person/Chat context card (passing recent messages through `plainText()` + `<RichText>`, showing `draft.why`).
+- **Columns**: `To do`, `Done`, `Won't do`. On desktop `To do` takes the room left over and the closed columns can each fold into a rail. Snoozed tasks sit muted under a collapsible `Snoozed` heading at the foot of `To do`, the next to come back first.
+- **Cards and rows**: one done circle, plus `Tomorrow` (snooze) and `Won't do` on hover; a touch list swipes right for done and left for snooze. The rest of a task opens in `TaskPanel`. Clean 2-level hierarchy with distinct semantic tints (agent assignment in `sky`, suggested reply in `teal`, due dates colour the card's edge and badge: `blue` none, `emerald` 3 days or more, `yellow` under 3 days, `red` past. A task's type is a plain label).
+- **TaskPanel drawer**: Borderless-feel editable title, editable `reason` (renders clickable `<RichText>` when reading!), visible `opener` chip with copy/use, structured Properties card (due presets `Today`/`Tomorrow`/`Next week`/`Pick date`, the date box only once asked for; contact search), a footer with the Snooze row (presets, a date, until they reply) above Done and Won't do, and rich Contact/Chat context card (passing recent messages through `plainText()` + `<RichText>`, showing `draft.why`).
 
 ### Messages (`/messages`, `/thread/[id]`, `/group/[id]`)
 
 - **Sticky Inbox Header (`InboxList.svelte`)**: Search with instant clear + primary 3-way filter bar (`All` | `Unread` | `Unanswered`) + collapsible `Filters` disclosure (Kind, Channel, Draft, Suggested) + `Select` mode with `Escape` exit & `Deselect all`.
-- **Smart Inbox Rows**: Clean 2-line default density (Name + time + status mark; Preview + inline channel badge), with a 3rd contextual line **only when high-signal**: `Time-sensitive` / `Reply today`, `Group`, or a **Smart Task Cue** (only when a contact has a due/past-due, in-progress, or recently created/updated task — never noisy on quiet threads).
+- **Smart Inbox Rows**: Clean 2-line default density (Name + time + status mark; Preview + inline channel badge), with a 3rd contextual line **only when high-signal**: `Time-sensitive` / `Reply today`, `Group`, or a **Smart Task Cue** (only when a contact has a due/past-due or recently created/updated task — never noisy on quiet threads).
 - **Streamlined Chat Header**:
   - Compact single-row `PersonHeader` with inline `+ Task` quick button (no permanent 40px row!) and refined `Messages | Profile` segmented switcher.
   - **Interactive Contextual Task Strip**: Replaces the stacked raw `<p>` lines with a crisp clickable task strip showing the top active task (sorted by urgency, showing title + due cue), clicking opens `TaskPanel` directly over the chat, plus a subtle one-tap `✓` complete button (with Undo) and `+N more` expandable disclosure when multiple tasks exist.

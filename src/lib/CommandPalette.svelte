@@ -4,14 +4,15 @@
 	without leaving your current screen.
 -->
 <script lang="ts">
+	import ContactPicker from '#lib/ContactPicker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Avatar from '#lib/Avatar.svelte';
 	import { displayName } from '#lib/contact.ts';
-	import { dueText, isActive, unarchived, urgency, type Snooze } from '#lib/rules.ts';
+	import { dueState, dueText, isActive, unarchived, urgency, type Snooze } from '#lib/rules.ts';
 	import { nameRank, nameWords, searchTerms, widen } from '#lib/search.ts';
 	import { addNote, addTask, data, person, setTaskArchived } from '#lib/store.svelte.ts';
-	import { TYPE } from '#lib/style.ts';
+	import { DUE, TYPE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
 	import type { Priority } from '#lib/types.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
@@ -96,7 +97,7 @@
 				group: 'Actions',
 				label: 'Add a note about someone…',
 				run: () => {
-					notePerson = activePeople[0]?.id ?? '';
+					notePerson = '';
 					noteText = query.trim();
 					mode = 'note';
 				}
@@ -220,8 +221,8 @@
 				id: `t-${t.id}`,
 				group: 'Tasks',
 				label: t.title,
-				hint: t.dueOn ? dueText(t.dueOn, now) : t.reason || TYPE[t.type].label,
-				dot: TYPE[t.type].dot,
+				hint: t.dueOn ? dueText(t.dueOn, now) : t.reason || TYPE[t.type],
+				dot: DUE[dueState(t.dueOn, now)].dot,
 				run: () => {
 					close();
 					if (onopentask) onopentask(t.id);
@@ -467,12 +468,7 @@
 					}
 				}}></textarea>
 			<div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-				<select bind:value={taskPerson} class="field" aria-label="About whom">
-					<option value="">No person</option>
-					{#each activePeople as p (p.id)}
-						<option value={p.id}>{displayName(p)}</option>
-					{/each}
-				</select>
+				<ContactPicker value={taskPerson} onpick={(id) => (taskPerson = id)} />
 				<select bind:value={taskPriority} class="field" aria-label="Priority">
 					<option value="High">High priority</option>
 					<option value="Medium">Medium priority</option>
@@ -502,11 +498,12 @@
 					‹ Back
 				</button>
 			</div>
-			<select bind:value={notePerson} class="mt-3 w-full field" aria-label="Person" required>
-				{#each activePeople as p (p.id)}
-					<option value={p.id}>{displayName(p)} ({p.tier})</option>
-				{/each}
-			</select>
+			<ContactPicker
+				value={notePerson}
+				onpick={(id) => (notePerson = id)}
+				placeholder="Who is it about?"
+				class="mt-3"
+			/>
 			<!-- svelte-ignore a11y_autofocus -->
 			<textarea
 				bind:value={noteText}

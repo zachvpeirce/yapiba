@@ -1,5 +1,6 @@
 <!-- Picking when. The real time, a few minutes either side, shows once you confirm. -->
 <script lang="ts">
+	import { openCalendar } from '#lib/datePicker.ts';
 	import { general, timeZone } from '#lib/general.ts';
 	import { fromHomeInput, schedulePresets } from '#lib/rules.ts';
 
@@ -50,6 +51,7 @@
 		<input
 			bind:value
 			type="datetime-local"
+			onclick={openCalendar}
 			class="min-w-56 flex-1 field"
 			aria-label="Date and time, {zone} time"
 		/>

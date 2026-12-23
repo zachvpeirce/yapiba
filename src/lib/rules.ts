@@ -68,11 +68,8 @@ export function snoozeTime(choice: Snooze, now: Date): Date {
 	const today = new Date(Date.UTC(year, month - 1, day));
 	const toMonday = 7 - ((today.getUTCDay() + 6) % 7);
 	today.setUTCDate(today.getUTCDate() + (choice === 'tomorrow' ? 1 : toMonday));
-	const morning = `${today.toISOString().slice(0, 10)}T${String(MORNING_HOUR).padStart(2, '0')}:00`;
-	return fromHomeInput(morning)!;
+	return morningOf(today.toISOString().slice(0, 10))!;
 }
-
-export type Column = Status | 'later';
 
 /** Today's date in the home time zone, as YYYY-MM-DD. `offset` counts days from now. */
 export function dayKey(now: Date, offset = 0): string {
@@ -88,6 +85,15 @@ export function dueText(dueOn: string, now: Date): string {
 	const past = dueOn < today;
 	const date = (past ? DUE_PAST_FMT : DUE_FUTURE_FMT).format(new Date(`${dueOn}T00:00:00Z`));
 	return `${past ? 'Was due' : 'Due'} ${date}`;
+}
+
+/** How close a due date is, which is what colours a task: under three days counts as soon. */
+export type DueState = 'none' | 'later' | 'soon' | 'past';
+
+export function dueState(dueOn: string | undefined, now: Date): DueState {
+	if (!dueOn) return 'none';
+	if (dueOn < dayKey(now)) return 'past';
+	return dueOn < dayKey(now, 3) ? 'soon' : 'later';
 }
 
 /** Finished with, one way or the other. */
@@ -111,16 +117,27 @@ export function matches(task: Task, filter: Filter): boolean {
 	);
 }
 
-export function columnOf(task: Task, now: Date): Column {
-	if (isClosed(task)) return task.status;
-	if (task.snoozedUntil && task.snoozedUntil > now) return 'later';
-	return task.status;
+/** Open, but put off until later. */
+export function isSnoozed(task: Task, now: Date): boolean {
+	return !isClosed(task) && !!task.snoozedUntil && task.snoozedUntil > now;
 }
 
+/** Open and asking for attention. */
 export function isActive(task: Task, now: Date): boolean {
-	const column = columnOf(task, now);
-	return column === 'todo' || column === 'doing';
+	return !isClosed(task) && !isSnoozed(task, now);
 }
+
+/** Snoozed tasks, the next to come back first. */
+export const bySnoozeEnd = (a: Task, b: Task): number =>
+	(a.snoozedUntil?.getTime() ?? 0) - (b.snoozedUntil?.getTime() ?? 0);
+
+/** There used to be a "Doing" status. Old records, rules and agent calls may still say it. */
+export const currentStatus = (status: Status | 'doing'): Status =>
+	status === 'doing' ? 'todo' : status;
+
+/** The morning of a day given as YYYY-MM-DD, in the home time zone. */
+export const morningOf = (day: string): Date | undefined =>
+	fromHomeInput(`${day}T${String(MORNING_HOUR).padStart(2, '0')}:00`);
 
 /**
  * Anything due by today first; then priority, then the nearer due date (undated last),
@@ -216,7 +233,8 @@ export function applyProposal(
 		type: task.type,
 		proposal: p,
 		status: task.status,
-		snoozedUntil: task.snoozedUntil
+		snoozedUntil: task.snoozedUntil,
+		wakeOnReply: task.wakeOnReply
 	};
 	const reopen = (t: Task | undefined) => t && Object.assign(t, was);
 
@@ -246,6 +264,7 @@ export function applyProposal(
 	} else return undefined;
 	task.status = 'done';
 	task.snoozedUntil = undefined;
+	task.wakeOnReply = undefined;
 	return (t, who) => {
 		undo(who);
 		reopen(t);
@@ -285,8 +304,9 @@ export function dayText(at: Date, now: Date): string {
 
 export const timeText = (at: Date) => TIME_FMT().format(at);
 
-/** When a snoozed task comes back. */
-export const wakeText = (at: Date) => WAKE_FMT().format(at);
+/** When a snoozed task comes back: the day and time within a week, the date beyond it. */
+export const wakeText = (at: Date, now = new Date()) =>
+	dayKey(at) < dayKey(now, 7) ? WAKE_FMT().format(at) : dayText(at, now);
 
 /** Format a Date for a datetime-local input in the home time zone (YYYY-MM-DDTHH:mm). */
 export function toHomeInput(at: Date): string {

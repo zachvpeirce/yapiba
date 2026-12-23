@@ -808,7 +808,7 @@ async function closeTasks(
 		await db
 			.update(task)
 			.set({
-				data: { ...record, status: 'done', snoozedUntil: undefined },
+				data: { ...record, status: 'done', snoozedUntil: undefined, wakeOnReply: undefined },
 				version: row.version + 1,
 				updatedAt: sql`now()`
 			})

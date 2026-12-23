@@ -12,9 +12,9 @@
 	import RichText from '#lib/RichText.svelte';
 	import { safeHttpUrl } from '#lib/linkify.ts';
 	import { birthdayText } from '#lib/people.ts';
-	import { dayKey, dayText, dueText, wakeText } from '#lib/rules.ts';
+	import { dayText, dueState, dueText, wakeText } from '#lib/rules.ts';
 	import { addNote, data, setStatus, tierColor } from '#lib/store.svelte.ts';
-	import { TIER, TIER_DOT, TYPE } from '#lib/style.ts';
+	import { TIER, TIER_DOT, DUE } from '#lib/style.ts';
 	import { activeContactTasks, snoozedContactTasks } from '#lib/taskSignals.ts';
 	import type { Person, Task } from '#lib/types.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
@@ -50,7 +50,6 @@
 	const snoozedTasks = $derived(snoozedContactTasks(data.tasks, data.people, who.id, now));
 	const proposalTasks = $derived(activeTasks.filter((t) => t.type === 'proposal' && t.proposal));
 	const regularTasks = $derived(activeTasks.filter((t) => !(t.type === 'proposal' && t.proposal)));
-	const todayKey = $derived(dayKey(now));
 
 	const primaryPhone = $derived(who.phones.find((p) => p.primary) ?? who.phones[0]);
 	const primaryEmail = $derived(who.emails.find((e) => e.primary) ?? who.emails[0]);
@@ -267,7 +266,7 @@
 									<span class="flex items-center gap-1.5">
 										<span
 											aria-hidden="true"
-											class="size-1.5 shrink-0 rounded-full {TYPE[task.type].dot}"
+											class="size-1.5 shrink-0 rounded-full {DUE[dueState(task.dueOn, now)].dot}"
 										></span>
 										<span class={['truncate font-semibold', completing && 'line-through']}>
 											{task.title}
@@ -282,9 +281,7 @@
 										<span
 											class={[
 												'mt-1 chip inline-block tabular-nums',
-												task.dueOn <= todayKey
-													? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-													: 'bg-slate-500/10 muted'
+												DUE[dueState(task.dueOn, now)].chip
 											]}
 										>
 											{dueText(task.dueOn, now)}

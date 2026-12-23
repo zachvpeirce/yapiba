@@ -15,7 +15,7 @@
 	import TaskPanel from '#lib/TaskPanel.svelte';
 	import { birthdayText, isRealDate } from '#lib/people.ts';
 	import { placeFor } from '#lib/place.ts';
-	import { dayKey, dayText, dueText, wakeText } from '#lib/rules.ts';
+	import { dayText, dueState, dueText, wakeText } from '#lib/rules.ts';
 	import {
 		addIdentity,
 		addNote,
@@ -30,7 +30,7 @@
 		setStatus,
 		tierColor
 	} from '#lib/store.svelte.ts';
-	import { TIER_DOT, TYPE } from '#lib/style.ts';
+	import { TIER_DOT, DUE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
 	import { activeContactTasks, snoozedContactTasks } from '#lib/taskSignals.ts';
 	import { KNOWN_CHANNELS } from '#lib/channels.ts';
@@ -65,7 +65,6 @@
 	);
 	const proposalTasks = $derived(activeTasks.filter((t) => t.type === 'proposal' && t.proposal));
 	const regularTasks = $derived(activeTasks.filter((t) => !(t.type === 'proposal' && t.proposal)));
-	const todayKey = $derived(dayKey(now));
 
 	function quickComplete(task: Task, event: MouseEvent) {
 		event.stopPropagation();
@@ -221,7 +220,7 @@
 											>
 												<span
 													aria-hidden="true"
-													class="size-2 shrink-0 rounded-full {TYPE[task.type].dot}"
+													class="size-2 shrink-0 rounded-full {DUE[dueState(task.dueOn, now)].dot}"
 												></span>
 												<span class="min-w-0 flex-1">
 													<span class="block truncate text-xs font-semibold">{task.title}</span>
@@ -233,9 +232,7 @@
 													<span
 														class={[
 															'chip shrink-0 tabular-nums',
-															task.dueOn <= todayKey
-																? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-																: 'bg-slate-500/10 muted'
+															DUE[dueState(task.dueOn, now)].chip
 														]}
 													>
 														{dueText(task.dueOn, now)}
@@ -266,7 +263,7 @@
 												<span class="truncate text-xs font-medium">{task.title}</span>
 												{#if task.snoozedUntil}
 													<span class="ml-auto shrink-0 text-[11px] muted">
-														Later · {wakeText(task.snoozedUntil)}
+														Snoozed · {wakeText(task.snoozedUntil)}
 													</span>
 												{/if}
 											</button>

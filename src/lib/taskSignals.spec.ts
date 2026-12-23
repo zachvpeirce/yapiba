@@ -66,13 +66,7 @@ describe('inboxTaskSignal', () => {
 		});
 	});
 
-	it('surfaces in-progress tasks and tasks whose status changed recently across reloads', () => {
-		const doing = makeTask({ id: 'doing', status: 'doing' });
-		expect(inboxTaskSignal([doing], [alex], 'alex', now)).toEqual({
-			task: doing,
-			kind: 'in-progress'
-		});
-
+	it('surfaces tasks whose status changed recently across reloads', () => {
 		const persistedChange = makeTask({
 			id: 'moved',
 			statusChangedAt: new Date(now.getTime() - 2 * hour)
@@ -103,7 +97,7 @@ describe('inboxTaskSignal', () => {
 		};
 		const tasks = [
 			makeTask({ id: 'a-due', personId: 'alex', dueOn: dayKey(now) }),
-			makeTask({ id: 's-doing', personId: 'sam', status: 'doing' }),
+			makeTask({ id: 's-due', personId: 'sam', dueOn: dayKey(now) }),
 			makeTask({ id: 'old-due', personId: 'old', dueOn: dayKey(now, -1) })
 		];
 		const people = [alex, sam, archivedPerson];

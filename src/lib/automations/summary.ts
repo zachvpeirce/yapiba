@@ -23,7 +23,12 @@ function describeTrigger(t: AutomationTrigger): string {
 		case 'task.created':
 			return 'When task added';
 		case 'task.status_changed':
-			return t.to?.length ? `When task moves to ${t.to.join('/')}` : 'When task status changes';
+			if (t.to?.length && t.to.every((s) => s === 'doing')) {
+				return 'Never runs: there is no Doing status now';
+			}
+			return t.to?.length
+				? `When task moves to ${t.to.filter((s) => s !== 'doing').join('/')}`
+				: 'When task status changes';
 		case 'task.snooze_expired':
 			return 'When snooze wakes';
 		case 'schedule.cron':

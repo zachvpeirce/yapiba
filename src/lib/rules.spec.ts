@@ -4,7 +4,12 @@ import { DEFAULT_TIERS, findTier } from './tiers.ts';
 import {
 	ago,
 	closedBySending,
-	columnOf,
+	bySnoozeEnd,
+	dueState,
+	wakeText,
+	currentStatus,
+	isActive,
+	isSnoozed,
 	dayKey,
 	dueText,
 	matches,
@@ -12,7 +17,6 @@ import {
 	targetOf,
 	unarchived,
 	urgency,
-	isActive,
 	dayText,
 	timeText,
 	callTaken,
@@ -76,17 +80,41 @@ describe('sending', () => {
 	});
 });
 
-describe('board columns', () => {
+describe('snoozing', () => {
 	const tomorrow = new Date('2026-12-08T15:00:00Z');
 
-	it('puts snoozed work in Later until it wakes', () => {
-		const snoozed = task('a', { status: 'doing', snoozedUntil: tomorrow });
-		expect(columnOf(snoozed, now)).toBe('later');
-		expect(columnOf(snoozed, new Date('2026-12-09T00:00:00Z'))).toBe('doing');
+	it('quiets an open task until its time comes', () => {
+		const snoozed = task('a', { snoozedUntil: tomorrow });
+		expect([isSnoozed(snoozed, now), isActive(snoozed, now)]).toEqual([true, false]);
+		const after = new Date('2026-12-09T00:00:00Z');
+		expect([isSnoozed(snoozed, after), isActive(snoozed, after)]).toEqual([false, true]);
 	});
 
-	it('keeps finished work in Done even if it was snoozed', () => {
-		expect(columnOf(task('a', { status: 'done', snoozedUntil: tomorrow }), now)).toBe('done');
+	it('never counts a finished task as snoozed', () => {
+		expect(isSnoozed(task('a', { status: 'done', snoozedUntil: tomorrow }), now)).toBe(false);
+	});
+
+	it('lists the next to come back first', () => {
+		const soon = task('soon', { snoozedUntil: tomorrow });
+		const far = task('far', { snoozedUntil: new Date('2026-12-20T15:00:00Z') });
+		expect([far, soon].sort(bySnoozeEnd).map((t) => t.id)).toEqual(['soon', 'far']);
+	});
+
+	it('says the date, not just the weekday, when it is a week or more away', () => {
+		expect(wakeText(tomorrow, now)).toMatch(/\d:00/);
+		expect(wakeText(new Date('2027-01-15T15:00:00Z'), now)).toMatch(/15/);
+		expect(wakeText(new Date('2027-01-15T15:00:00Z'), now)).not.toMatch(/:/);
+	});
+
+	it('colours by how close the due date is', () => {
+		const at = (offset: number) => dueState(dayKey(now, offset), now);
+		expect(dueState(undefined, now)).toBe('none');
+		expect([at(-1), at(0), at(2), at(3)]).toEqual(['past', 'soon', 'soon', 'later']);
+	});
+
+	it('reads the old Doing status as To do', () => {
+		expect(currentStatus('doing')).toBe('todo');
+		expect(currentStatus('wont-do')).toBe('wont-do');
 	});
 });
 
@@ -146,7 +174,6 @@ describe("won't do", () => {
 	it('is not active and is not completed by sending', () => {
 		expect(isActive(dropped, now)).toBe(false);
 		expect(closedBySending([dropped], 'alex')).toEqual([]);
-		expect(columnOf(dropped, now)).toBe('wont-do');
 	});
 });
 
@@ -359,9 +386,9 @@ describe('applying an agent proposal', () => {
 	it('undoing puts the proposal back where it was, snooze included', () => {
 		const later = new Date(now.getTime() + 86_400_000);
 		const who = ann();
-		const doing = proposed({ by: 'Helper', kind: 'tier', tier: 'Close' }, { status: 'doing' });
+		const doing = proposed({ by: 'Helper', kind: 'tier', tier: 'Close' }, { status: 'todo' });
 		applyProposal(doing, who, now, id)!(doing, who);
-		expect(doing).toMatchObject({ status: 'doing', type: 'proposal' });
+		expect(doing).toMatchObject({ status: 'todo', type: 'proposal' });
 
 		const snoozed = proposed({ by: 'Helper', kind: 'note', note: 'X' }, { snoozedUntil: later });
 		const undo = applyProposal(snoozed, who, now, id)!;
@@ -390,12 +417,12 @@ describe('applying an agent proposal', () => {
 
 	it('undoes a tier on copies of the records loaded since', () => {
 		const who = ann();
-		const t = proposed({ by: 'Helper', kind: 'tier', tier: 'Close' }, { status: 'doing' });
+		const t = proposed({ by: 'Helper', kind: 'tier', tier: 'Close' }, { status: 'todo' });
 		const undo = applyProposal(t, who, now, id)!;
 		const [t2, who2] = [copy(t), copy(who)];
 		undo(t2, who2);
 		expect(who2.tier).toBe('Friend');
-		expect(t2.status).toBe('doing');
+		expect(t2.status).toBe('todo');
 	});
 
 	it('does nothing, and does not fail, when the records are gone', () => {

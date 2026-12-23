@@ -83,6 +83,8 @@ Planned, not added: shadcn-svelte.
 - `src/lib/undo.svelte.ts`: Undo. Undoing a new task archives it: autosave never deletes, so one
   only taken off the screen comes back
 - `src/lib/people.ts`: combined history, reply target, birthdays; tested in `people.spec.ts`
+- `src/lib/taskActions.ts` (done, snooze, wake, with Undo), `TaskCheck.svelte`, `TaskQuick.svelte`,
+  `swipe.ts`: a task's one-tap controls. `datePicker.ts`: date boxes open their calendar on click
 - `src/lib/{InboxList,PeopleList}.svelte`: left-hand lists, chosen by the root layout
 - `src/lib/inbox.ts`, `messages.svelte.ts`: shapes of the Messages list and a conversation, and
   asking for them in parts. Filtering and search happen on the server (`server/messages.ts`)
@@ -127,15 +129,22 @@ Planned, not added: shadcn-svelte.
 
 ## Tasks
 
-One task list, shown on the board (`/tasks`: To do, Doing, Later, Done, Won't do; filters by
-type, priority and assignee). `dueOn` is a date the owner chose; `since` only orders. Each task
-names the entity to act on; `targetOf` in `rules.ts` decides the screen. A new kind of task adds
-a type and a target, not a new list. Cards carry no controls: the whole card opens
-`TaskPanel.svelte` (side panel), which is also how phones and keyboards change status.
+One task list, shown as a board or a list (`/tasks`; filters by type, priority and assignee). Three
+things, kept apart: **status** (`todo`, `done`, `wont-do`) says where a task falls, **snooze** says
+whether to pay attention to it, and **due date** (`dueOn`, chosen by the owner) says when it must be
+done. `since` only orders. There is no "Doing" or "Later" status; `currentStatus` in `rules.ts`
+reads an old `doing` as `todo`. Snoozed tasks stay visible, muted, under a collapsible "Snoozed",
+the next to come back first. `wakeOnReply` also brings one back when they write
+(`server/wake.ts`). Each task names the entity to act on; `targetOf` in `rules.ts` decides the
+screen. A new kind of task adds a type and a target, not a new list. A task's colour says how close
+its due date is (`dueState`, `DUE` in `style.ts`), never its type; the wording stays kind ("Was due").
+Contacts are chosen by searching (`ContactPicker.svelte`), never from a full dropdown. A card or row has only the
+done circle, plus snooze and "won't do" on hover (swipe on a touch list); the rest is in
+`TaskPanel.svelte` (side panel). Taps go through `taskActions.ts`, which gives each one Undo.
 
 A task's description is its `reason`. `statusChangedAt` only says when it last moved.
 
-Each task has an `assignee`: `me` or an agent (`src/lib/agents.ts`, placeholders). Assigning a task
+Each task has an `assignee`: `me` or an agent you have set up (`src/lib/agents.ts`). Assigning a task
 does not by itself grant MCP scopes; an agent's capabilities come from its token scopes.
 
 A task of type `proposal` is an agent's suggestion (`:propose` scopes). Your tap on Apply changes
@@ -200,7 +209,7 @@ on a round minute (General settings can switch this off). One more than 15 minut
   or filtering.
 - Keep lists short and ordered. There is no Today screen; `/messages` is a list with filters and
   search, not a task list.
-- One-step snooze: later today, tomorrow, next week.
+- One-step snooze: later today, tomorrow, next week; also any date, or until they reply.
 - Kind wording. Never "overdue" or "you forgot".
 - Anything removed or closed with one tap offers Undo.
 - Every nudge is actionable and, where possible, has a suggested opener.

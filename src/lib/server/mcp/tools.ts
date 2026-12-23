@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { parseAutomationYaml } from '../../automations/index.ts';
 import { displayName, emptyContact, splitName, type Labelled } from '../../contact.ts';
 import { e164 } from '../../handles.ts';
-import { snoozeTime, unarchived } from '../../rules.ts';
+import { currentStatus, morningOf, snoozeTime, unarchived } from '../../rules.ts';
 import type { Person, Task } from '../../types.ts';
 import { findTier, tierNames } from '../../tiers.ts';
 import { loadTiers } from '../tiers.ts';
@@ -447,7 +447,8 @@ function taskView(t: Task) {
 		...(t.personId && { personId: t.personId }),
 		...(t.conversationId && { conversationId: t.conversationId }),
 		...(t.dueOn && { dueOn: t.dueOn }),
-		...(t.snoozedUntil && { snoozedUntil: iso(t.snoozedUntil) })
+		...(t.snoozedUntil && { snoozedUntil: iso(t.snoozedUntil) }),
+		...(t.wakeOnReply && { untilReply: true })
 	};
 }
 
@@ -457,7 +458,7 @@ export async function listTasksTool(db: Db, who: Principal, input: unknown) {
 	const { people, tasks } = await load(db, who.ownerId);
 	const found = unarchived(tasks, people).filter(
 		(t) =>
-			(!q.status || t.status === q.status) &&
+			(!q.status || t.status === currentStatus(q.status)) &&
 			(!q.assignee || t.assignee === q.assignee) &&
 			(!q.personId || t.personId === q.personId)
 	);
@@ -476,7 +477,13 @@ export async function getTaskTool(db: Db, who: Principal, input: unknown) {
 const taskTypeEnum = z.enum(['reply', 'follow-up', 'reach-out', 'identity', 'own']);
 const taskPriorityEnum = z.enum(['High', 'Medium', 'Low']);
 const taskStatusEnum = z.enum(['todo', 'doing', 'done', 'wont-do']);
-const snoozeChoiceEnum = z.enum(['later', 'tomorrow', 'next-week']);
+/** A preset, or the morning of a date. */
+const snoozeInput = z.union([z.enum(['later', 'tomorrow', 'next-week']), z.iso.date()]);
+type SnoozeInput = z.infer<typeof snoozeInput>;
+const wakeAt = (snooze: SnoozeInput, now: Date) =>
+	snooze === 'later' || snooze === 'tomorrow' || snooze === 'next-week'
+		? snoozeTime(snooze, now)
+		: morningOf(snooze)!;
 
 const createTaskInput = z.object({
 	title: z.string().trim().min(1).max(200),
@@ -489,7 +496,8 @@ const createTaskInput = z.object({
 	assignee: recordId.default('me'),
 	dueOn: z.iso.date().optional(),
 	opener: z.string().max(5000).optional(),
-	snooze: snoozeChoiceEnum.optional(),
+	snooze: snoozeInput.optional(),
+	untilReply: z.boolean().optional(),
 	key
 });
 
@@ -526,8 +534,9 @@ export async function createTaskTool(db: Db, who: Principal, input: unknown) {
 		since: now,
 		...(q.dueOn && { dueOn: q.dueOn }),
 		...(q.opener && { opener: q.opener }),
-		status: q.status,
-		...(q.snooze && { snoozedUntil: snoozeTime(q.snooze, now) })
+		status: currentStatus(q.status),
+		...((q.snooze || q.untilReply) && { snoozedUntil: wakeAt(q.snooze ?? 'next-week', now) }),
+		...(q.untilReply && { wakeOnReply: true })
 	};
 
 	const [res] = await save(db, who.ownerId, [{ kind: 'task', version: 0, record }]);
@@ -548,7 +557,8 @@ const updateTaskInput = z.object({
 	assignee: recordId.optional(),
 	dueOn: z.iso.date().nullable().optional(),
 	opener: z.string().max(5000).nullable().optional(),
-	snooze: snoozeChoiceEnum.nullable().optional(),
+	snooze: snoozeInput.nullable().optional(),
+	untilReply: z.boolean().optional(),
 	archived: z.boolean().optional()
 });
 
@@ -566,15 +576,19 @@ export async function updateTaskTool(db: Db, who: Principal, input: unknown) {
 	}
 
 	const now = new Date();
-	const nextStatus = q.status ?? current.status;
+	const nextStatus = currentStatus(q.status ?? current.status);
 	const closing = nextStatus === 'done' || nextStatus === 'wont-do';
-	const snoozedUntil = closing
-		? undefined
-		: q.snooze === null
+	const snoozedUntil =
+		closing || q.snooze === null
 			? undefined
 			: q.snooze
-				? snoozeTime(q.snooze, now)
-				: current.snoozedUntil;
+				? wakeAt(q.snooze, now)
+				: q.untilReply
+					? wakeAt('next-week', now)
+					: current.snoozedUntil;
+	const wakeOnReply = snoozedUntil
+		? (q.untilReply ?? (q.snooze ? false : current.wakeOnReply))
+		: false;
 
 	const record: Task = {
 		...current,
@@ -590,8 +604,11 @@ export async function updateTaskTool(db: Db, who: Principal, input: unknown) {
 		dueOn: q.dueOn === null ? undefined : (q.dueOn ?? current.dueOn),
 		opener: q.opener === null ? undefined : (q.opener ?? current.opener),
 		snoozedUntil,
+		wakeOnReply: wakeOnReply || undefined,
 		statusChangedAt:
-			q.status !== undefined || q.snooze !== undefined ? now : current.statusChangedAt,
+			q.status !== undefined || q.snooze !== undefined || q.untilReply !== undefined
+				? now
+				: current.statusChangedAt,
 		archivedAt:
 			q.archived === true
 				? (current.archivedAt ?? now)

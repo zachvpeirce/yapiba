@@ -56,7 +56,7 @@
 		unseenSends
 	} from '#lib/people.ts';
 	import { placeFor } from '#lib/place.ts';
-	import { dayKey, dayText, dueText, offersNever } from '#lib/rules.ts';
+	import { dayText, dueState, dueText, offersNever } from '#lib/rules.ts';
 	import { findTier } from '#lib/tiers.ts';
 	import {
 		answered,
@@ -78,7 +78,7 @@
 		skipReply,
 		unsent
 	} from '#lib/store.svelte.ts';
-	import { TYPE } from '#lib/style.ts';
+	import { DUE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
 	import { activeContactTasks } from '#lib/taskSignals.ts';
 	import { supportsReactions, supportsReplies } from '#lib/channels.ts';
@@ -411,7 +411,6 @@
 	});
 
 	const dayOf = (at: Date) => dayText(at, now);
-	const todayKey = $derived(dayKey(now));
 	const senderName = (senderId: string, name?: string) => {
 		const sender = person(senderId);
 		return sender ? (sender.name.given ?? displayName(sender)) : name;
@@ -932,7 +931,7 @@
 								>
 									<span
 										aria-hidden="true"
-										class="size-2 shrink-0 rounded-full {TYPE[task.type].dot}"
+										class="size-2 shrink-0 rounded-full {DUE[dueState(task.dueOn, now)].dot}"
 									></span>
 									<span class={['truncate font-semibold', completing && 'line-through']}>
 										{task.title}
@@ -944,9 +943,7 @@
 										<span
 											class={[
 												'ml-auto chip shrink-0 tabular-nums',
-												task.dueOn <= todayKey
-													? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-													: 'bg-slate-500/10 muted'
+												DUE[dueState(task.dueOn, now)].chip
 											]}
 										>
 											{dueText(task.dueOn, now)}

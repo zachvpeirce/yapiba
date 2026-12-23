@@ -7,6 +7,7 @@
  * guards (never executed during dry-runs).
  */
 import { z } from 'zod';
+import { currentStatus } from '../rules.ts';
 
 /** What `useTierDefault: true` still means, so a rule saved before `byTier` keeps working. */
 export const EARLIER_TIER_DAYS: Record<string, number> = {
@@ -208,11 +209,20 @@ const leafStepSchema = z.discriminatedUnion('action', [
 		sources: z.array(z.enum(['rule', 'agent', 'manual'])).optional(),
 		reason: z.string().trim().max(500).optional()
 	}),
-	z.object({
-		...stepBase,
-		action: z.literal('task.snooze'),
-		choice: z.enum(['later', 'tomorrow', 'next-week'])
-	}),
+	z
+		.object({
+			...stepBase,
+			action: z.literal('task.snooze'),
+			/** How long: a preset, a number of days, or a date (YYYY-MM-DD, may be a template). */
+			choice: z.enum(['later', 'tomorrow', 'next-week']).optional(),
+			days: z.number().int().min(1).max(365).optional(),
+			until: z.string().trim().max(60).optional(),
+			/** Come back as soon as they write; next week at the latest unless a time is given. */
+			untilReply: z.boolean().optional()
+		})
+		.refine((s) => s.choice || s.days || s.until || s.untilReply, {
+			message: 'Say how long: choice, days, until or untilReply'
+		}),
 	z.object({
 		...stepBase,
 		action: z.literal('task.unsnooze')
@@ -223,7 +233,7 @@ const leafStepSchema = z.discriminatedUnion('action', [
 		title: short.optional(),
 		reason: z.string().trim().max(2000).optional(),
 		priority: z.enum(['High', 'Medium', 'Low']).optional(),
-		status: z.enum(['todo', 'doing', 'done', 'wont-do']).optional(),
+		status: z.enum(['todo', 'doing', 'done', 'wont-do']).transform(currentStatus).optional(),
 		assignee: slug.optional(),
 		dueOn: z.string().trim().max(60).nullable().optional(),
 		opener: z.string().trim().max(2000).nullable().optional(),

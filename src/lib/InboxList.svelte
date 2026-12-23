@@ -15,7 +15,7 @@
 		type Mark
 	} from '#lib/inbox.ts';
 	import { askInbox, fresh } from '#lib/messages.svelte.ts';
-	import { ago, dueText } from '#lib/rules.ts';
+	import { ago, dueState, dueText } from '#lib/rules.ts';
 	import StatusMark, { type Status } from '#lib/StatusMark.svelte';
 	import TidyOld from '#lib/TidyOld.svelte';
 	import { buildInboxTaskSignals } from '#lib/taskSignals.ts';
@@ -30,7 +30,7 @@
 		seen,
 		writtenIn
 	} from '#lib/store.svelte.ts';
-	import { TYPE } from '#lib/style.ts';
+	import { DUE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
 
 	let { onquickjump }: { onquickjump?: () => void } = $props();
@@ -806,22 +806,16 @@
 									{@const sig = row.taskSignal}
 									<span
 										title={sig.task.title}
-										class={[
-											'chip max-w-full truncate',
-											sig.kind === 'past-due' || sig.kind === 'due-today'
-												? 'bg-amber-500/15 text-amber-800 ring-1 ring-amber-500/25 ring-inset dark:text-amber-300'
-												: 'bg-blue-500/10 text-blue-700 ring-1 ring-blue-500/20 ring-inset dark:text-blue-300'
-										]}
+										class={['chip max-w-full truncate', DUE[dueState(sig.task.dueOn, now)].chip]}
 									>
 										<span
 											aria-hidden="true"
-											class="size-1.5 shrink-0 rounded-full {TYPE[sig.task.type].dot}"
+											class="size-1.5 shrink-0 rounded-full {DUE[dueState(sig.task.dueOn, now)]
+												.dot}"
 										></span>
 										<span class="truncate">
 											{#if sig.task.dueOn && (sig.kind === 'past-due' || sig.kind === 'due-today')}
 												{dueText(sig.task.dueOn, now)} · {sig.task.title}
-											{:else if sig.kind === 'in-progress'}
-												Doing · {sig.task.title}
 											{:else if sig.kind === 'status-changed'}
 												Updated · {sig.task.title}
 											{:else}

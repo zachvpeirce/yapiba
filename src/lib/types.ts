@@ -169,7 +169,7 @@ export type Draft = {
 export type TaskSource = 'manual' | 'rule' | 'agent';
 
 export type Priority = 'High' | 'Medium' | 'Low';
-export type Status = 'todo' | 'doing' | 'done' | 'wont-do';
+export type Status = 'todo' | 'done' | 'wont-do';
 
 /** 'own' is a task you added yourself. 'proposal' is an agent's suggestion, waiting for your tap. */
 export type TaskType = 'reply' | 'follow-up' | 'reach-out' | 'identity' | 'own' | 'proposal';
@@ -216,8 +216,10 @@ export type Task = {
 	status: Status;
 	/** When status or snooze last changed, so lists can surface freshly-moved tasks across reloads. */
 	statusChangedAt?: Date;
-	/** In the future means the task is in "Later". */
+	/** In the future means the task is snoozed: still open, but not asking for attention. */
 	snoozedUntil?: Date;
+	/** Snoozed only until they write, or `snoozedUntil` if that comes first. */
+	wakeOnReply?: boolean;
 	/** Set means hidden until restored. */
 	archivedAt?: Date;
 	/** Only on a task of type 'proposal'. */

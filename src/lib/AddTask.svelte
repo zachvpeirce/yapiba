@@ -41,7 +41,7 @@
 		});
 		offerUndo(`Task added: ${trimmed}`, () => setTaskArchived(id, true));
 		added = when
-			? `Added to Later until ${wakeText(snoozeTime(when, new Date()))}.`
+			? `Added, snoozed until ${wakeText(snoozeTime(when, new Date()))}.`
 			: 'Added to Tasks.';
 		clearTimeout(addedTimer);
 		addedTimer = setTimeout(() => (added = ''), 4000);

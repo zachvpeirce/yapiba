@@ -214,31 +214,34 @@ export function person(id: string) {
 
 const findTask = (id: string) => data.tasks.find((t) => t.id === id);
 
-export function snooze(taskId: string, choice: Snooze) {
+export function snooze(taskId: string, until: Date, untilReply = false) {
 	const task = findTask(taskId);
 	if (!task) return;
 	if (isClosed(task)) task.status = 'todo';
-	task.snoozedUntil = snoozeTime(choice, new Date());
+	task.snoozedUntil = until;
+	task.wakeOnReply = untilReply || undefined;
 	task.statusChangedAt = new Date();
 	markTaskTouched(taskId);
 }
 
-/** Back from Later now, to the column it was in. */
+/** Back from being snoozed, now. */
 export function unsnooze(taskId: string) {
 	const task = findTask(taskId);
 	if (task) {
 		task.snoozedUntil = undefined;
+		task.wakeOnReply = undefined;
 		task.statusChangedAt = new Date();
 		markTaskTouched(taskId);
 	}
 }
 
-/** Moving to any column but Later also wakes the task. */
+/** Changing the status also wakes the task. */
 export function setStatus(taskId: string, status: Status) {
 	const task = findTask(taskId);
 	if (!task) return;
 	task.status = status;
 	task.snoozedUntil = undefined;
+	task.wakeOnReply = undefined;
 	task.statusChangedAt = new Date();
 	markTaskTouched(taskId);
 }
@@ -278,7 +281,7 @@ export function addTask(
 		priority?: Priority;
 		dueOn?: string;
 		assignee?: string;
-		/** Waits in Later until then. */
+		/** Stays snoozed until then. */
 		remind?: Snooze;
 	} = {}
 ) {

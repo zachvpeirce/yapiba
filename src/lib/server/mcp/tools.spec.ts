@@ -445,8 +445,16 @@ describe('scoped direct writes & outbound send tools', () => {
 		});
 		expect(updated).toMatchObject({
 			updated: true,
-			task: { id: taskId, title: 'Book mountain cabin', status: 'doing' }
+			task: { id: taskId, title: 'Book mountain cabin', status: 'todo' }
 		});
+
+		// A date, or "until they reply", works as well as a preset.
+		const dated = await updateTaskTool(db, writer, { id: taskId, snooze: '2099-03-02' });
+		expect(dated).toMatchObject({ updated: true, task: { snoozedUntil: expect.any(String) } });
+		const waiting = await updateTaskTool(db, writer, { id: taskId, untilReply: true });
+		expect(waiting).toMatchObject({ updated: true, task: { untilReply: true } });
+		const woken = await updateTaskTool(db, writer, { id: taskId, snooze: null });
+		expect(woken.updated && woken.task).not.toHaveProperty('untilReply');
 
 		// Default delete archives the task (hiding it from list_tasks), and update can restore it.
 		const softDel = await deleteTaskTool(db, writer, { id: taskId });

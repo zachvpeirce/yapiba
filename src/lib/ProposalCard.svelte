@@ -7,7 +7,7 @@
 	import { parseAutomationYaml, summarizeAutomation } from '#lib/automations/index.ts';
 	import { isClosed } from '#lib/rules.ts';
 	import { applyTask, data, setStatus } from '#lib/store.svelte.ts';
-	import { TYPE } from '#lib/style.ts';
+	import { TYPE, TYPE_CHIP } from '#lib/style.ts';
 	import type { Person, Task } from '#lib/types.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
 
@@ -89,7 +89,7 @@
 		aria-label="Proposal from {proposal.by}"
 	>
 		<div class="flex flex-wrap items-center gap-1.5">
-			<span class="chip {TYPE.proposal.chip}">{TYPE.proposal.label}</span>
+			<span class="chip {TYPE_CHIP}">{TYPE.proposal}</span>
 			<span class="eyebrow !text-teal-700 dark:!text-teal-300">
 				Proposed by {proposal.by}
 			</span>

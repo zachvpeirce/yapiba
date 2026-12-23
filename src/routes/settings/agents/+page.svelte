@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ContactPicker from '#lib/ContactPicker.svelte';
 	import { onMount } from 'svelte';
 	import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 	import CopyButton from '#lib/CopyButton.svelte';
@@ -1213,12 +1214,12 @@
 				{#if isTesting}
 					<div class="space-y-2.5 border-t border-hairline bg-blue-500/5 px-3.5 py-3 text-xs">
 						<div class="flex flex-wrap items-center gap-2">
-							<select class="min-w-44 field !py-1 text-xs" bind:value={testPersonId}>
-								<option value="">No specific contact</option>
-								{#each activePeople as p (p.id)}
-									<option value={p.id}>{displayName(p)} ({p.tier})</option>
-								{/each}
-							</select>
+							<ContactPicker
+								value={testPersonId}
+								onpick={(id) => (testPersonId = id)}
+								placeholder="No specific contact"
+								class="min-w-44"
+							/>
 							<button
 								type="button"
 								class="btn !min-h-7 text-xs"
