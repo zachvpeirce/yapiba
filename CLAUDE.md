@@ -29,8 +29,8 @@ what they make from real data.
   tried. No need to ask first.
 - **Ask before any push.**
 - Changes reach `main` on GitHub only through a pull request; the release commit is the one
-  exception. Merged changes collect there and are released together. Pushing
-  `main` publishes the `edge` image; only a `v*` tag publishes `latest` (`CONTRIBUTING.md`).
+  exception. Merged changes collect there and are released together. Pushing `main` only runs
+  checks; only a `v*` tag publishes images (`CONTRIBUTING.md`).
 - A feature that builds on an unmerged one branches from that branch, not from `main`.
 - Ask before merging into `main` or removing a worktree or branch. Never use `--force` to remove a
   worktree or `-D` on a branch, and never touch another session's worktree.
@@ -40,8 +40,9 @@ what they make from real data.
 `package.json` `"version"` is the only source (`MAJOR.MINOR.PATCH`, from `0.1.0`). Never hardcode
 it elsewhere; `src/lib/server/version.ts` shows it in Settings and the startup log. Do not bump it
 on feature branches: bump and tag on `main` when releasing. **Every release ships with a release
-note:** after the tag is pushed, publish a GitHub release for it (`gh release create vX.Y.Z`) that
-says in plain words what changed, listing the merged PRs. Never leave a tag without one. `patch` for fixes and polish, `minor`
+note:** the tag's workflow drafts the GitHub release; after it passes, edit the draft to say in
+plain words what changed, listing the merged PRs, and publish it. Never leave a tag without a
+published one. `patch` for fixes and polish, `minor`
 for features, schema migrations and behaviour changes, `major` only when the owner asks.
 
 ## Stack
