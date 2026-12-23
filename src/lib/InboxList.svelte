@@ -163,7 +163,7 @@
 		try {
 			const got = await askInbox({
 				...question(),
-				before: { at: last.message.at, id: last.conversation.id }
+				before: { at: last.conversation.lastAt!, id: last.conversation.id, rank: last.rank }
 			});
 			if (mine !== asking) return;
 			seen(got.rows.map((r) => r.conversation));
@@ -745,6 +745,9 @@
 							>
 								{row.title}
 							</span>
+							{#if row.who?.archivedAt}
+								<span class="chip shrink-0 bg-slate-500/10 muted">Archived</span>
+							{/if}
 							<span
 								class={[
 									'flex shrink-0 items-center gap-1.5 transition-opacity duration-150',

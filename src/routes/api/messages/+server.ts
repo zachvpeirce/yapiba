@@ -77,7 +77,7 @@ const body = z.discriminatedUnion('want', [
 		search: z.string().max(200),
 		only: ids.optional(),
 		open: id.optional(),
-		before: place.optional(),
+		before: place.extend({ rank: z.number().int().min(0).max(9).optional() }).optional(),
 		limit
 	}),
 	z.object({
@@ -180,7 +180,10 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	const db = await getDb(dev);
 
 	if (asked.want === 'inbox') {
-		return json({ ...(await inbox(db, user.id, asked)), held: await heldNotice(db, user.id) });
+		return json({
+			...(await inbox(db, user.id, asked, { archived: true })),
+			held: await heldNotice(db, user.id)
+		});
 	}
 	if (asked.want === 'hasChat') {
 		return json({ has: await hasDirectChat(db, user.id, asked.person) });

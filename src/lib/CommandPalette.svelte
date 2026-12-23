@@ -10,6 +10,7 @@
 	import Avatar from '#lib/Avatar.svelte';
 	import { displayName } from '#lib/contact.ts';
 	import { dueState, dueText, isActive, unarchived, urgency, type Snooze } from '#lib/rules.ts';
+	import { nameRank, nameWords, searchTerms, widen } from '#lib/search.ts';
 	import { addNote, addTask, data, person, setTaskArchived } from '#lib/store.svelte.ts';
 	import { DUE, TYPE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
@@ -180,15 +181,21 @@
 				: [])
 		];
 
-		const peopleMatches: CommandItem[] = activePeople
-			.filter(
-				(p) =>
-					!q ||
-					displayName(p).toLowerCase().includes(q) ||
-					p.about.toLowerCase().includes(q) ||
-					p.tier.toLowerCase().includes(q) ||
-					p.labels.some((l) => l.toLowerCase().includes(q))
-			)
+		// Names first, so someone who is only mentioned never pushes them off the list.
+		const fullName = (p: (typeof activePeople)[number]) => `${displayName(p)} ${p.nickname ?? ''}`;
+		const terms = widen(searchTerms(q), nameWords(activePeople.map(fullName)));
+		const rank = (p: (typeof activePeople)[number]) =>
+			nameRank(fullName(p), terms) ??
+			([p.about, p.tier, ...p.labels].some((v) => v.toLowerCase().includes(q)) ? 2 : undefined);
+		const peopleMatches: CommandItem[] = (
+			q
+				? activePeople
+						.map((p) => ({ p, at: rank(p) }))
+						.filter((found) => found.at !== undefined)
+						.sort((a, b) => a.at! - b.at!)
+						.map((found) => found.p)
+				: activePeople
+		)
 			.slice(0, q ? 6 : 3)
 			.map((p) => ({
 				id: `p-${p.id}`,

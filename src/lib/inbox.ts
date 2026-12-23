@@ -36,8 +36,8 @@ export type InboxQuery = Pick<
 	only?: string[];
 	/** The conversation on screen, listed even if the filters would drop it. */
 	open?: string;
-	/** Carry on after this row. */
-	before?: { at: Date; id: string };
+	/** Carry on after this row: its chat's latest activity, and its rank while searching. */
+	before?: { at: Date; id: string; rank?: number };
 	limit?: number;
 };
 
@@ -47,6 +47,8 @@ export type InboxRow = {
 	message: Pick<Message, 'senderId' | 'senderName' | 'text' | 'at' | 'deleted'>;
 	/** Only the date of last contact is kept. */
 	dateOnly: boolean;
+	/** While searching: how close the match is, lowest first. */
+	rank?: number;
 };
 
 export type InboxPage = {

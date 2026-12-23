@@ -686,7 +686,9 @@
 
 					{#if !who.archivedAt}
 						<div class="flex items-center justify-between px-1 pt-1 text-xs muted">
-							<span>Hides them and their tasks. Restorable any time.</span>
+							<span>
+								Hides them and their tasks. Their chats stay in Messages. Restorable any time.
+							</span>
 							<button class="btn-quiet shrink-0" onclick={archivePerson}>Archive person</button>
 						</div>
 					{/if}

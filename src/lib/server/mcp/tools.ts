@@ -57,11 +57,16 @@ const recordId = z.string().min(1).max(100);
 const limit = z.number().int().min(1).max(PAGE).default(20);
 const iso = (d?: Date) => d?.toISOString();
 // A string, not a Date: a Date cannot be written in the tool's JSON schema.
-const cursor = z.object({ at: z.iso.datetime(), id }).optional();
-const since = (c: { at: string; id: string } | undefined) => c && { at: new Date(c.at), id: c.id };
-type Cursor = { at: string; id: string };
-const next = (more: boolean, last?: { at?: Date; id: string }): Cursor | undefined =>
-	more && last?.at ? { at: last.at.toISOString(), id: last.id } : undefined;
+/** `rank` is only there while paging through a search, which is ordered by it. */
+const cursor = z
+	.object({ at: z.iso.datetime(), id, rank: z.number().int().min(0).max(9).optional() })
+	.optional();
+const since = (c: Cursor | undefined) => c && { ...c, at: new Date(c.at) };
+type Cursor = { at: string; id: string; rank?: number };
+const next = (
+	more: boolean,
+	last?: { at?: Date; id: string; rank?: number }
+): Cursor | undefined => (more && last?.at ? { ...last, at: last.at.toISOString() } : undefined);
 
 const key = z.string().min(1).max(100).optional();
 const why = z.string().max(1000).default('');
@@ -689,11 +694,14 @@ export async function listConversationsTool(db: Db, who: Principal, input: unkno
 		theirAt: iso(c.theirAt),
 		...(text && !m.deleted && { latest: untrusted(m.text, 300) })
 	}));
-	const last = page.rows.at(-1)?.conversation;
+	const last = page.rows.at(-1);
 	return {
 		notice: NOTICE,
 		conversations: rows,
-		next: next(page.more, last && { at: last.lastAt, id: last.id })
+		next: next(
+			page.more,
+			last && { at: last.conversation.lastAt, id: last.conversation.id, rank: last.rank }
+		)
 	};
 }
 

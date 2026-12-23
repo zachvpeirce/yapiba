@@ -3,10 +3,23 @@
  * session. The only things a screen can change are how a conversation is marked (read, needing
  * a reply) and the answer to a link question.
  */
-import { and, count, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+	and,
+	count,
+	desc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNotNull,
+	ne,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import type { ChatPage, InboxPage, InboxQuery, Mark, Marks, Tidy } from '../inbox.ts';
 import { plainText, previewText } from '../plain.ts';
 import { CALL_TAKEN, callTaken, isReaction } from '../rules.ts';
+import { mayBeTypo, nameWords, searchTerms, widen, wordPattern, type Term } from '../search.ts';
 import { attachmentLine } from '../files.ts';
 import { looksAutomated } from './classify/automated.ts';
 import { judge, RULES } from './classify/reply.ts';
@@ -245,13 +258,15 @@ const members = sql`from participant pa
 	left join person p on p.owner_id = i.owner_id and p.id = i.contact_id and i.confirmed
 	where pa.owner_id = ${conversation.ownerId} and pa.conversation_id = ${conversation.id}`;
 
-/** A conversation is hidden once everyone in it is archived. */
+/** Every conversation with something in it. */
 const listed = (ownerId: string) =>
-	and(
-		eq(conversation.ownerId, ownerId),
-		isNotNull(conversation.lastMessageAt),
-		sql`not coalesce((select bool_and(p.data->>'archivedAt' is not null) ${members}), false)`
-	)!;
+	and(eq(conversation.ownerId, ownerId), isNotNull(conversation.lastMessageAt))!;
+
+/**
+ * Not everyone in it is archived. Your own screens list those chats too, so none goes missing.
+ * Agents, automations and notifications leave them out.
+ */
+const someoneActive = sql`not coalesce((select bool_and(p.data->>'archivedAt' is not null) ${members}), false)`;
 
 /** You asked for a reply, and nothing has been said since. */
 const flagged = sql`coalesce(${conversation.lastMessageAt} <= ${conversation.needsReplyAt}, false)`;
@@ -369,7 +384,76 @@ const waiting = () =>
 
 const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
-function matching(query: InboxQuery): SQL[] {
+/** The word is in the text. The plain test goes first: it is far cheaper than the pattern. */
+const has = (text: SQL, word: string, whole = false) =>
+	sql`(${text} ilike ${like(word)} and ${text} ~* ${wordPattern(word, '[:alnum:]', whole)})`;
+
+/** A name has the word, spelt as typed or nearly. A near spelling must be the whole word. */
+const spelt = (text: SQL, term: Term, whole = false) =>
+	or(...term.names.map((word) => has(text, word, whole || word !== term.typed)))!;
+
+const allSpelt = (text: SQL, terms: Term[], whole = false) =>
+	and(...terms.map((term) => spelt(text, term, whole)))!;
+
+const titled = sql`coalesce(${conversation.title}, '')`;
+
+const fullName = sql`p.data->'name'->>'given', p.data->'name'->>'middle',
+	p.data->'name'->>'family', p.data->>'nickname'`;
+
+/** The title, and every name and address of everyone in the chat. */
+const named = sql`concat_ws(' ', ${conversation.title}, (select string_agg(concat_ws(' ',
+	i.name, i.handle, ${fullName}), ' ') ${members}))`;
+
+/** The same without the addresses. */
+const namesOnly = sql<string>`concat_ws(' ', ${conversation.title}, (select string_agg(concat_ws(' ',
+	i.name, ${fullName}), ' ') ${members}))`;
+
+/** The words to look for, each with the names it may be a slip for. */
+async function termsFor(db: Db, ownerId: string, search: string): Promise<Term[]> {
+	const typed = searchTerms(search);
+	if (!typed.some(mayBeTypo)) return typed.map((word) => ({ typed: word, names: [word] }));
+	const chats = await db.select({ names: namesOnly }).from(conversation).where(listed(ownerId));
+	return widen(typed, nameWords(chats.map((c) => c.names)));
+}
+
+/** Which terms a chat's names have, worked out once. `offset 0` stops Postgres repeating it. */
+const inNames = (terms: Term[]) =>
+	sql`(select ${sql.join(
+		terms.map((term, i) => sql`${spelt(named, term)} as ${sql.raw(`t${i}`)}`),
+		sql`, `
+	)} offset 0) names`;
+
+/** A message has every word the names do not. Messages are matched only as typed. */
+const theRest = (terms: Term[]) =>
+	and(
+		...terms.map(
+			(term, i) => sql`(${sql.raw(`names.t${i}`)} or ${has(sql`message.text`, term.typed)})`
+		)
+	)!;
+
+/** The first rank of a chat that needed a message to match. */
+const SAID = 6;
+
+/**
+ * Lowest first: the person, then a group by its title, then a group by who is in it, then a
+ * chat with some of the words in its names and the rest in a message, then one that only
+ * mentions them. In the name ranks, whole words come before beginnings of words.
+ */
+function ranked(terms: Term[]): SQL<number> {
+	const direct = sql`${conversation.kind} = 'direct'`;
+	const group = sql`${conversation.kind} <> 'direct'`;
+	return sql<number>`(case
+		when ${direct} and ${allSpelt(named, terms, true)} then 0
+		when ${direct} and ${allSpelt(named, terms)} then 1
+		when ${group} and ${allSpelt(titled, terms, true)} then 2
+		when ${group} and ${allSpelt(titled, terms)} then 3
+		when ${group} and ${allSpelt(named, terms, true)} then 4
+		when ${group} and ${allSpelt(named, terms)} then 5
+		when ${or(...terms.map((term) => spelt(named, term)))!} then ${sql.raw(String(SAID))}
+		else ${sql.raw(String(SAID + 1))} end)`;
+}
+
+function matching(query: InboxQuery, terms: Term[]): SQL[] {
 	const found: SQL[] = [];
 	if (query.kind !== 'all') found.push(eq(conversation.kind, query.kind));
 	if (query.channel !== 'all') found.push(eq(conversation.channel, query.channel));
@@ -380,17 +464,12 @@ function matching(query: InboxQuery): SQL[] {
 	if (query.only) {
 		found.push(query.only.length ? inArray(conversation.id, query.only) : sql`false`);
 	}
-	const search = query.search.trim();
-	if (search) {
-		const q = like(search);
-		found.push(sql`(${conversation.title} ilike ${q}
-			or exists (select 1 ${members} and (i.name ilike ${q} or i.handle ilike ${q}
-				or concat_ws(' ', p.data->'name'->>'given', p.data->'name'->>'middle',
-					p.data->'name'->>'family') ilike ${q}
-				or p.data->>'nickname' ilike ${q}))
-			or exists (select 1 from message m where m.owner_id = ${conversation.ownerId}
-				and m.conversation_id = ${conversation.id} and not m.deleted and not m.reaction
-				and m.text ilike ${q}))`);
+	if (terms.length) {
+		found.push(sql`(${allSpelt(named, terms)}
+			or exists (select 1 from ${inNames(terms)}, message
+				where message.owner_id = ${conversation.ownerId}
+				and message.conversation_id = ${conversation.id} and not message.deleted
+				and not message.reaction and ${theRest(terms)}))`);
 	}
 	return found;
 }
@@ -508,47 +587,69 @@ async function senders(db: Db, ownerId: string, ids: (string | null)[]) {
 	};
 }
 
-/** One part of the Messages list: newest first. */
-export async function inbox(db: Db, ownerId: string, query: InboxQuery): Promise<InboxPage> {
-	const base = listed(ownerId);
-	const wanted = matching(query);
+/**
+ * One part of the Messages list: newest first, or closest first while searching.
+ * `archived` is for your own screen.
+ */
+export async function inbox(
+	db: Db,
+	ownerId: string,
+	query: InboxQuery,
+	{ archived = false } = {}
+): Promise<InboxPage> {
+	const base = archived ? listed(ownerId) : and(listed(ownerId), someoneActive)!;
+	const terms = await termsFor(db, ownerId, query.search);
+	const wanted = matching(query, terms);
 	const limit = Math.min(query.limit ?? PAGE, 500);
 	// The open conversation stays listed: reading it must not make it jump away.
 	const filters =
 		wanted.length && query.open
 			? or(and(...wanted), eq(conversation.id, query.open))
 			: and(...wanted);
-	const before = query.before
+	const rank = terms.length ? ranked(terms) : undefined;
+	let before = query.before
 		? sql`(${conversation.lastMessageAt}, ${conversation.id})
 			< (${query.before.at.toISOString()}::timestamptz, ${query.before.id})`
 		: undefined;
+	if (before && rank) {
+		const last = query.before!.rank ?? 0;
+		before = sql`(${rank} > ${last} or (${rank} = ${last} and ${before}))`;
+	}
 	const rows = await db
-		.select()
+		.select({ ...getTableColumns(conversation), rank: rank ?? sql<null>`null` })
 		.from(conversation)
 		.where(and(base, filters, before))
-		.orderBy(desc(conversation.lastMessageAt), desc(conversation.id))
+		.orderBy(...(rank ? [rank] : []), desc(conversation.lastMessageAt), desc(conversation.id))
 		.limit(limit + 1);
 	const more = rows.length > limit;
 	const page = rows.slice(0, limit);
 	const ids = page.map((r) => r.id);
 
-	const search = query.search.trim();
-	const hits =
-		search && ids.length
-			? await db
-					.selectDistinctOn([message.conversationId])
-					.from(message)
-					.where(
-						and(
-							eq(message.ownerId, ownerId),
-							inArray(message.conversationId, ids),
-							eq(message.deleted, false),
-							eq(message.reaction, false),
-							sql`${message.text} ilike ${like(search)}`
-						)
+	// A chat found by its name shows its newest message, not one that happens to say the name.
+	const said = page.filter((r) => (r.rank ?? 0) >= SAID).map((r) => r.id);
+	const hits = said.length
+		? await db
+				.selectDistinctOn([message.conversationId], getTableColumns(message))
+				.from(message)
+				.innerJoin(
+					conversation,
+					and(
+						eq(conversation.ownerId, message.ownerId),
+						eq(conversation.id, message.conversationId)
 					)
-					.orderBy(message.conversationId, desc(message.at))
-			: [];
+				)
+				.innerJoin(sql`lateral ${inNames(terms)}`, sql`true`)
+				.where(
+					and(
+						eq(message.ownerId, ownerId),
+						inArray(message.conversationId, said),
+						eq(message.deleted, false),
+						eq(message.reaction, false),
+						theRest(terms)
+					)
+				)
+				.orderBy(message.conversationId, desc(message.at))
+		: [];
 	const hit = new Map(hits.map((m) => [m.conversationId, m]));
 
 	const people = await membersOf(db, ownerId, ids);
@@ -600,7 +701,8 @@ export async function inbox(db: Db, ownerId: string, query: InboxQuery): Promise
 				conversation: shape(row, people, answered, scheduled, paused),
 				message: shown,
 				/** Only the date of last contact is kept. */
-				dateOnly: row.lastFromMe === null
+				dateOnly: row.lastFromMe === null,
+				...(row.rank !== null && { rank: row.rank })
 			};
 		}),
 		more,

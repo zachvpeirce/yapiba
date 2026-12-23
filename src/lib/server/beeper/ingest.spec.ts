@@ -600,7 +600,10 @@ describe('reading in parts', () => {
 		const chats = await many();
 		const hit = await inbox(db, me, { ...query, search: '100% juice' });
 		expect(hit.rows.map((r) => r.message.text)).toEqual(['Bring the 100% juice']);
-		expect((await inbox(db, me, { ...query, search: 'person 11' })).total).toBe(11);
+		// Eleven by name, and one whose messages say the number the name does not have.
+		const eleven = await inbox(db, me, { ...query, search: 'person 11' });
+		expect(eleven.total).toBe(12);
+		expect(eleven.rows.filter((r) => r.rank! < 6)).toHaveLength(11);
 		expect((await inbox(db, me, { ...query, kind: 'group' })).total).toBe(0);
 		expect((await inbox(db, me, { ...query, only: [] })).total).toBe(0);
 		const id = conversationId('gv', chats[3].id);
@@ -804,12 +807,15 @@ describe('reading in parts', () => {
 		expect((await stored(stranger.id)).at(-1)!.text).toBe(html);
 	});
 
-	it('hides a conversation once everyone in it is archived, but not from their screen', async () => {
+	it('keeps an archived contact’s chat on your screen, and out of the rest', async () => {
 		await addContacts({ ...contact('alex', 'Alex Rivera', ['+15555550101']), archivedAt: NOW });
 		await run(pretend());
 		await linkHandles(db, me);
-		const page = await inbox(db, me, query);
-		expect(page.all).toBe(2);
+		// What agents, automations and notifications are given.
+		expect((await inbox(db, me, query)).all).toBe(2);
+		const mine = await inbox(db, me, query, { archived: true });
+		expect(mine.all).toBe(3);
+		expect(mine.rows.some((r) => r.conversation.participantIds.includes('alex'))).toBe(true);
 		expect((await chat(db, me, { person: 'alex' })).messages.length).toBeGreaterThan(0);
 	});
 

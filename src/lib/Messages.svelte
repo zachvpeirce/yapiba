@@ -1313,7 +1313,14 @@
 				<footer class="shrink-0 border-t border-hairline surface-panel px-3.5 py-2.5">
 					<div class="mx-auto w-full max-w-4xl">
 						{#if who?.archivedAt}
-							<p class="py-1 text-center text-xs muted">Restore {displayName(who)} to reply.</p>
+							<p class="py-1 text-center text-xs muted">
+								Restore {displayName(who)} to reply.
+								{#if waiting.length}
+									<button class="ml-1 btn !min-h-7" onclick={() => skipReply(waiting)}>
+										No reply needed
+									</button>
+								{/if}
+							</p>
 						{:else if !target}
 							<p class="py-1 text-center text-xs muted">
 								{#if failed}
