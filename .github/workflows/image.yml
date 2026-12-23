@@ -1,6 +1,7 @@
-# Checks every push and pull request. Pushes to main and v* tags also publish the images for
-# amd64 and arm64 to ghcr.io/<owner>/yapiba and yapiba-beeper: `edge` from main, the version
-# numbers and `latest` from a release tag only. Nothing here deploys.
+# Checks every pull request and push to main, building and trying the images without publishing
+# them. Only a pushed v* tag on a commit of main publishes the images for amd64 and arm64 to
+# ghcr.io/<owner>/yapiba and yapiba-beeper, under its version (and `latest` if it is the newest),
+# and drafts the GitHub release. Nothing here deploys.
 name: Image
 
 on:
@@ -18,13 +19,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+  PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
-  check:
+  # Looks through the whole history for committed secrets.
+  secrets:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: >-
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git --redact --no-banner /repo
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # All of the history, to tell whether a release tag is on main.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: A release tag is on main
+        if: env.PUBLISH == 'true'
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main, so it is not released."
+            exit 1
+          fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -34,6 +56,7 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm test
+      - run: npm run test:login
       - name: The compose files read
         env:
           POSTGRES_PASSWORD: check
@@ -45,7 +68,7 @@ jobs:
 
   # Each architecture is built and tried on a machine of its own kind, then pushed without a tag.
   image:
-    needs: check
+    needs: [check, secrets]
     strategy:
       fail-fast: false
       matrix:
@@ -125,7 +148,7 @@ jobs:
   # It cannot be tried here: it needs a sign-in. This only checks that it builds and that the
   # CLI runs, and the package stays private.
   beeper-image:
-    needs: check
+    needs: [check, secrets]
     strategy:
       fail-fast: false
       matrix:
@@ -192,7 +215,7 @@ jobs:
   # One tag per image that serves both architectures. Only after every build of it passed.
   publish:
     needs: [image, beeper-image]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     strategy:
       matrix:
         package: [yapiba, yapiba-beeper]
@@ -201,6 +224,13 @@ jobs:
       contents: read
       packages: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
       - uses: docker/setup-buildx-action@v4
       - id: image
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.package }}" >> "$GITHUB_OUTPUT"
@@ -210,15 +240,20 @@ jobs:
           path: digests
           pattern: digests-${{ matrix.package }}-{amd,arm}64
           merge-multiple: true
+      # Asked here, just before tagging, so a newer tag pushed meanwhile is counted.
+      - id: release
+        run: node --experimental-strip-types scripts/newest-release.ts "$GITHUB_REF_NAME" origin/main >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ steps.image.outputs.name }}
+          # Otherwise any version tag takes `latest`, an older one too.
+          flavor: latest=false
           tags: |
             type=sha,format=long
             type=semver,pattern=v{{version}}
             type=semver,pattern={{version}}
-            type=raw,value=edge,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ steps.release.outputs.newest }}
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -236,3 +271,21 @@ jobs:
           for digest in *; do sources+=("$NAME@sha256:$digest"); done
           test "${#sources[@]}" = 2
           docker buildx imagetools create "${args[@]}" "${sources[@]}"
+
+  # A draft for the maintainer to edit and publish, once both images are out.
+  release:
+    needs: publish
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # A re-run leaves an existing release, and whatever was written in it, alone.
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+              --title "Yapiba ${GITHUB_REF_NAME#v}"
