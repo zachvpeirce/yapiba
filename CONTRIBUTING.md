@@ -54,9 +54,13 @@ npm run release -- minor    # or patch, major, or a version such as 0.2.0
 git push origin main --follow-tags
 ```
 
-The first command bumps the version, commits it and tags it; the second publishes. A release tag
-publishes the images under its version and as `latest`; `main` on its own publishes only `edge`,
-for trying what is next. Then make the GitHub release for the tag, with generated notes.
+The first command bumps the version, commits it and tags it; the second publishes. Only a `v*`
+tag on a commit of `main` publishes anything: the images under its version, and as `latest` if no
+newer release exists. A push to `main` or a pull request only runs the checks.
+
+The tag also drafts the GitHub release with generated notes. Once the workflow has passed, edit the
+notes into plain words and publish the draft. Re-running the workflow of `v0.1.1` or earlier would
+move `latest` back to it.
 
 If `main` is protected, the maintainer needs to be allowed to push the release commit.
 
