@@ -148,7 +148,7 @@
 					{href}
 					aria-current={tab === key ? 'page' : undefined}
 					class={[
-						'rounded-md px-2.5 py-1 pointer-coarse:min-h-10',
+						'flex items-center justify-center rounded-md px-2.5 py-1 pointer-coarse:min-h-10',
 						tab === key
 							? 'bg-blue-600 text-white shadow-xs'
 							: 'muted hover:text-slate-900 dark:hover:text-white'
