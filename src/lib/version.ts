@@ -114,6 +114,17 @@ export function checkTagMatchesVersion(
 	return { ok: true, version: pkgNorm };
 }
 
+/**
+ * The highest `vMAJOR.MINOR.PATCH` tag in the list, or `null` if there is none. Other tags are
+ * ignored. The release workflow gives the `latest` image tag only to this one.
+ */
+export function newestReleaseTag(tags: string[]): string | null {
+	const releases = tags
+		.map((tag) => tag.trim())
+		.filter((tag) => tag.startsWith('v') && parseSemver(tag));
+	return releases.sort(compareSemver).at(-1) ?? null;
+}
+
 /** Normalizes a git SHA to a lowercase 7-character short hash, or `null` if empty/invalid. */
 export function shortCommit(raw: string | null | undefined): string | null {
 	const trimmed = raw?.trim() ?? '';
