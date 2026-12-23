@@ -250,8 +250,12 @@ function computeDedupeKey(
 	switch (mode) {
 		case 'per-person-per-day':
 			return target.person ? `${ruleId}:p:${target.person.id}:${today}` : undefined;
-		case 'per-person-per-month':
-			return target.person ? `${ruleId}:p:${target.person.id}:${today.slice(0, 7)}` : undefined;
+		case 'per-person-per-month': {
+			// A birthday counts in its own month: the days leading up to it may start in the one before.
+			const ahead = target.extraContext?.birthdayInDays;
+			const month = dayKey(now, typeof ahead === 'number' ? ahead : 0).slice(0, 7);
+			return target.person ? `${ruleId}:p:${target.person.id}:${month}` : undefined;
+		}
 		case 'per-conversation':
 			return target.conversation ? `${ruleId}:c:${target.conversation.id}` : undefined;
 		case 'per-conversation-message':

@@ -723,6 +723,8 @@ async function change(
 }
 
 const WAITING: Row['state'][] = ['scheduled', 'held'];
+/** Why one put back by Undo waits. You were there, so it is not a notification. */
+export const PASSED = 'Its time has passed.';
 
 export async function cancel(db: Db, ownerId: string, id: string, now = new Date()) {
 	await change(db, ownerId, id, { state: 'cancelled' }, WAITING, now);
@@ -735,7 +737,7 @@ export async function restore(db: Db, ownerId: string, id: string, now = new Dat
 	if (!had?.sendAt) throw new Refused('Nothing to put back.');
 	const passed = had.sendAt <= now;
 	const values = passed
-		? { state: 'held' as const, problem: 'Its time has passed.' }
+		? { state: 'held' as const, problem: PASSED }
 		: { state: 'scheduled' as const };
 	await change(db, ownerId, id, values, ['cancelled'], now);
 }

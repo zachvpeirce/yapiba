@@ -115,6 +115,9 @@ Planned, not added: shadcn-svelte.
 - `src/lib/alerts.ts`, `alerts.svelte.ts`: sound, desktop and tab alerts for new messages, with
   quiet hours, kept per browser (`/settings/notifications`). Hidden tabs poll; they hold no live
   connection
+- `src/lib/server/push.ts` notifies closed devices of new messages; `server/reminders.ts` of unsent
+  scheduled messages, tasks due, snoozes ending and birthdays, from a sweep once a minute. What each device
+  has heard is in `push_reminded` (`docs/NOTIFICATIONS.md`)
 - `src/lib/StatusMark.svelte`: unread (solid) and unanswered (outline) purple dot, draft (solid)
   and suggestion (outline) pencils; the Messages filters carry the same marks
 - `src/lib/ChannelIcon.svelte`: how a channel is shown; words too where a reply will go

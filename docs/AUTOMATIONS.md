@@ -42,6 +42,8 @@ sending to someone closes their reply, follow-up and reach-out tasks.
 
 - `conversation.active` (`hours`, default 24) matches chats with anything said in that time.
   `context` has `who`, `messagesInWindow`, `mineInWindow` and `theirsInWindow`.
+- `person.birthday_soon` with `limits.dedupe: per-person-per-month` counts by the birthday's month,
+  not the day the rule runs, so a week that starts in the month before adds one task.
 - `contact.quiet` takes `days` for everyone or `byTier` (days per tier; one left out is never
   nudged). A person's own interval wins over either. `useTierDefault`, from older rules, means the
   intervals tiers used to carry.

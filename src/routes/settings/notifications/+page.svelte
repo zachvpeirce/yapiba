@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SectionCard from '#lib/SectionCard.svelte';
 	import Switch from '#lib/Switch.svelte';
-	import type { AlertScope, AlertTone } from '#lib/alerts.ts';
+	import type { AlertScope, AlertTone, ReminderKind } from '#lib/alerts.ts';
 	import {
 		alertPrefs,
 		alertState,
@@ -30,6 +30,13 @@
 		['priority', 'Priority only', 'Chats your Priority people rule marks, and time-sensitive'],
 		['direct', 'Direct chats', 'All one-to-one contacts (skips groups)'],
 		['all', 'All chats', 'Direct messages and group chats']
+	];
+
+	const REMINDERS: [ReminderKind, string, string][] = [
+		['unsentMessages', 'Scheduled messages that did not go', 'Held, refused or never confirmed'],
+		['dueTasks', 'Tasks due today', 'Your own tasks, from 8 in the morning'],
+		['snoozes', 'Snoozes ending', 'When a task of yours comes back'],
+		['birthdays', 'Birthdays', 'On the day, from 8 in the morning']
 	];
 
 	async function toggleBrowser() {
@@ -201,7 +208,10 @@
 		</div>
 	</SectionCard>
 
-	<SectionCard title="When Yapiba is closed" subtitle="New messages, one notification per chat">
+	<SectionCard
+		title="When Yapiba is closed"
+		subtitle="New messages, unsent messages, tasks and birthdays"
+	>
 		<div class="space-y-3">
 			{#if push.practice}
 				<p class="text-[11px] muted">Practice data never sends notifications.</p>
@@ -226,6 +236,22 @@
 						Yapiba added to the Home Screen.
 					</p>
 				{/if}
+			{/if}
+
+			{#if !push.practice}
+				<fieldset class="space-y-1.5 border-t border-hairline pt-3">
+					<legend class="sr-only">Also notify about</legend>
+					<p aria-hidden="true" class="text-xs font-bold">Also notify about</p>
+					{#each REMINDERS as [kind, label, desc] (kind)}
+						<label class="flex cursor-pointer items-start gap-2 text-xs">
+							<input type="checkbox" class="mt-0.5" bind:checked={alertPrefs[kind]} />
+							<span>{label} <span class="block text-[11px] muted">{desc}</span></span>
+						</label>
+					{/each}
+					<p class="text-[11px] muted">
+						These wait for quiet hours to end. Names and titles show only with previews on.
+					</p>
+				</fieldset>
 			{/if}
 
 			{#if push.note}

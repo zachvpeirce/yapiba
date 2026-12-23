@@ -9,12 +9,12 @@ import { createHash } from 'node:crypto';
 import { and, asc, eq, inArray, lt } from 'drizzle-orm';
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push';
 import { z } from 'zod';
-import { DEFAULT_ALERT_PREFS, shouldAlert, type DevicePrefs } from '../alerts.ts';
+import { DEFAULT_ALERT_PREFS, devicePrefs, shouldAlert, type DevicePrefs } from '../alerts.ts';
 import { displayName } from '../contact.ts';
 import type { InboxRow } from '../inbox.ts';
 import type { Person } from '../types.ts';
 import type { Db } from './db/index.ts';
-import { person, pushKey, pushSent, pushSubscription, session } from './db/schema.ts';
+import { person, pushKey, pushReminded, pushSent, pushSubscription, session } from './db/schema.ts';
 import { open, seal } from './keys.ts';
 import { inbox } from './messages.ts';
 import { isLeader } from './singleton.ts';
@@ -26,8 +26,10 @@ export type PushMessage = {
 	url: string;
 	/** A newer notification with the same tag replaces the one on screen. */
 	tag: string;
-	/** When the message was said, in milliseconds. */
+	/** When the message was said, or the thing came up, in milliseconds. */
 	at: number;
+	/** Stays on screen until dismissed, where the device allows that. */
+	keep?: boolean;
 };
 
 export class PushError extends Error {}
@@ -77,7 +79,12 @@ export const prefsSchema = z.object({
 	quietHours: z.boolean(),
 	quietStart: clock,
 	quietEnd: clock,
-	showPreview: z.boolean()
+	showPreview: z.boolean(),
+	// Optional, so a screen loaded before these existed can still save.
+	unsentMessages: z.boolean().optional(),
+	dueTasks: z.boolean().optional(),
+	snoozes: z.boolean().optional(),
+	birthdays: z.boolean().optional()
 });
 
 export const subscriptionSchema = z.object({
@@ -97,7 +104,7 @@ export const deviceId = (address: string) =>
 
 /** `session` is the sign-in that registered the device: it is told nothing once that is gone. */
 type Target = { endpoint: string; keys: { p256dh: string; auth: string }; session: string };
-type Row = typeof pushSubscription.$inferSelect;
+export type Device = typeof pushSubscription.$inferSelect;
 
 /** This server's own key pair, made the first time it is asked for. */
 export async function pushKeys(db: Db, ownerId: string) {
@@ -121,14 +128,14 @@ export async function pushKeys(db: Db, ownerId: string) {
 const mine = (ownerId: string, id: string) =>
 	and(eq(pushSubscription.ownerId, ownerId), eq(pushSubscription.id, id));
 
-const rows = (db: Db, ownerId: string): Promise<Row[]> =>
+export const subscriptions = (db: Db, ownerId: string): Promise<Device[]> =>
 	db
 		.select()
 		.from(pushSubscription)
 		.where(eq(pushSubscription.ownerId, ownerId))
 		.orderBy(asc(pushSubscription.updatedAt), asc(pushSubscription.id));
 
-const sessionIdOf = (row: Row) => (JSON.parse(open('push', row.target)) as Target).session;
+const sessionIdOf = (row: Device) => (JSON.parse(open('push', row.target)) as Target).session;
 
 /** The sign-in of the no-password local login, which keeps no sessions. */
 export const LOCAL_SESSION = 'local';
@@ -138,7 +145,7 @@ export const LOCAL_SESSION = 'local';
  * password end it, both by deleting the session: the device is told nothing until it is signed in
  * and registers again. How long since it was last opened does not matter.
  */
-async function signedIn(db: Db, row: Row): Promise<boolean> {
+export async function signedIn(db: Db, row: Device): Promise<boolean> {
 	const id = sessionIdOf(row);
 	if (id === LOCAL_SESSION) {
 		// Worth nothing as soon as any way of signing in is set up.
@@ -164,7 +171,7 @@ export async function subscribe(
 		JSON.stringify({ endpoint, keys, session: sessionId } satisfies Target)
 	);
 	const [had] = await db.select().from(pushSubscription).where(mine(ownerId, id));
-	const chosen = { ...(had?.prefs ?? prefsSchema.parse(DEFAULT_ALERT_PREFS)), ...prefs };
+	const chosen = { ...devicePrefs(DEFAULT_ALERT_PREFS), ...had?.prefs, ...prefs };
 	await db
 		.insert(pushSubscription)
 		.values({
@@ -181,7 +188,7 @@ export async function subscribe(
 			target: [pushSubscription.ownerId, pushSubscription.id],
 			set: { target: sealed, prefs: chosen, ...(name && { name }), updatedAt: now }
 		});
-	const extra = (await rows(db, ownerId)).filter((r) => r.id !== id);
+	const extra = (await subscriptions(db, ownerId)).filter((r) => r.id !== id);
 	const drop = extra.slice(0, Math.max(0, extra.length + 1 - MAX_DEVICES)).map((r) => r.id);
 	if (drop.length) {
 		await db
@@ -194,7 +201,7 @@ export async function subscribe(
 /** What Settings shows. Never the address or keys. */
 export async function devices(db: Db, ownerId: string) {
 	return Promise.all(
-		(await rows(db, ownerId)).map(async (row) => {
+		(await subscriptions(db, ownerId)).map(async (row) => {
 			const { id, name, service, prefs, createdAt, lastSentAt } = row;
 			const active = await signedIn(db, row).catch(() => false);
 			return {
@@ -226,10 +233,17 @@ export async function signOutDevice(db: Db, ownerId: string, id: string) {
 	return ended.length > 0;
 }
 
-export async function setPrefs(db: Db, ownerId: string, id: string, prefs: DevicePrefs) {
+export async function setPrefs(
+	db: Db,
+	ownerId: string,
+	id: string,
+	prefs: z.infer<typeof prefsSchema>
+) {
+	const [had] = await db.select().from(pushSubscription).where(mine(ownerId, id));
+	if (!had) return false;
 	const changed = await db
 		.update(pushSubscription)
-		.set({ prefs, updatedAt: new Date() })
+		.set({ prefs: { ...had.prefs, ...prefs }, updatedAt: new Date() })
 		.where(mine(ownerId, id))
 		.returning({ id: pushSubscription.id });
 	return changed.length > 0;
@@ -237,6 +251,9 @@ export async function setPrefs(db: Db, ownerId: string, id: string, prefs: Devic
 
 export async function unsubscribe(db: Db, ownerId: string, id: string) {
 	await db.delete(pushSubscription).where(mine(ownerId, id));
+	await db
+		.delete(pushReminded)
+		.where(and(eq(pushReminded.ownerId, ownerId), eq(pushReminded.deviceId, id)));
 }
 
 /** Who a push service may write to about this server. Never the owner's address or email. */
@@ -246,24 +263,24 @@ function contactUrl(env = process.env) {
 		: 'https://yapiba.invalid';
 }
 
-type Send = { fetch?: typeof fetch };
+export type Send = { fetch?: typeof fetch; ttl?: number };
 
 /**
  * Hands one notification to the device's push service. A device that has gone is forgotten.
  * Says whether it was taken.
  */
-async function deliver(
+export async function deliver(
 	db: Db,
-	row: Row,
+	row: Device,
 	message: PushMessage,
-	{ fetch: send = fetch }: Send = {}
+	{ fetch: send = fetch, ttl = TTL }: Send = {}
 ): Promise<boolean> {
 	try {
 		const { publicKey, privateKey } = await pushKeys(db, row.ownerId);
 		const target: Target = JSON.parse(open('push', row.target));
 		const request = generateRequestDetails(target, JSON.stringify(message), {
 			vapidDetails: { subject: contactUrl(), publicKey, privateKey },
-			TTL,
+			TTL: ttl,
 			urgency: 'high',
 			// Replaces one still waiting at the push service for the same chat.
 			topic: createHash('sha256').update(message.tag).digest('base64url').slice(0, 32)
@@ -333,8 +350,11 @@ export async function sendTest(
 	return deliver(db, row, message, send);
 }
 
-/** Where a tap on the notification goes. */
-function pathOf({ conversation }: InboxRow, who: Person | undefined) {
+/** Where a tap on a notification about a chat goes. */
+export function chatPath(
+	conversation: { id: string; kind: string },
+	who: Pick<Person, 'id'> | undefined
+) {
 	const id = encodeURIComponent(conversation.id);
 	if (conversation.kind === 'group') return `/group/${id}`;
 	return who ? `/thread/${encodeURIComponent(who.id)}?chat=${id}` : `/thread/${id}`;
@@ -377,8 +397,8 @@ export async function pushNewMessage(
 	{ now = new Date(), leader = isLeader, priorityOnly = false, ...send }: Options = {}
 ) {
 	if (process.env.YAP_SAMPLE || !leader()) return;
-	const subscribed: Row[] = [];
-	for (const device of await rows(db, ownerId))
+	const subscribed: Device[] = [];
+	for (const device of await subscriptions(db, ownerId))
 		if (await signedIn(db, device).catch(() => false)) subscribed.push(device);
 	if (!subscribed.length) return;
 	const [row] = (
@@ -417,7 +437,7 @@ export async function pushNewMessage(
 				device,
 				{
 					...wording(row, who, prefs.showPreview),
-					url: pathOf(row, who),
+					url: chatPath(row.conversation, who),
 					tag: `yap-msg-${conversationId}`,
 					at: row.message.at.getTime()
 				},

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ContactPicker from '#lib/ContactPicker.svelte';
 	import { onMount, tick } from 'svelte';
+	import { page } from '$app/state';
 	import Avatar from '#lib/Avatar.svelte';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
 	import { clock } from '#lib/clock.svelte.ts';
@@ -75,7 +76,8 @@
 	let searchInput = $state<HTMLInputElement>();
 	let filter = $state<Filter>({ type: 'all', priority: 'all', assignee: 'all' });
 	let personFilter = $state('all');
-	let open = $state<string | null>(null);
+	// A notification about one task opens it.
+	let open = $state<string | null>(page.url.searchParams.get('task'));
 	let focusedId = $state<string | null>(null);
 
 	// Tactile confirmation state: where a card just settled, and Done rail celebration pulse.
