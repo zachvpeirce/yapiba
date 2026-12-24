@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import SearchInput from '#lib/SearchInput.svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import ChannelIcon from '#lib/ChannelIcon.svelte';
 	import { clock } from '#lib/clock.svelte.ts';
@@ -480,14 +481,14 @@
 		</div>
 	</div>
 
-	<input
-		bind:this={searchInput}
+	<SearchInput
+		bind:ref={searchInput}
 		bind:value={filter.search}
-		type="search"
-		maxlength="200"
+		maxlength={200}
 		aria-label="Search messages"
 		placeholder="Search people and messages…"
-		class="mt-1 w-full field !py-1.5"
+		class="mt-1"
+		inputClass="!py-1.5"
 	/>
 
 	<div bind:this={filterAnchor} class="relative mt-2">
