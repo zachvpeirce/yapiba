@@ -58,13 +58,24 @@ describe('dynamic channels from server accounts', () => {
 	});
 
 	it('reports known network capabilities and defaults unknown networks to false', () => {
-		expect(capabilitiesOf('WhatsApp')).toEqual({ receipts: true, replies: true, reactions: true });
+		expect(capabilitiesOf('WhatsApp')).toEqual({
+			receipts: true,
+			replies: true,
+			reactions: true,
+			voiceNotes: false
+		});
 		expect(capabilitiesOf('Google Voice')).toEqual({
 			receipts: false,
 			replies: false,
-			reactions: false
+			reactions: false,
+			voiceNotes: false
 		});
-		expect(capabilitiesOf('Slack')).toEqual({ receipts: false, replies: true, reactions: true });
+		expect(capabilitiesOf('Slack')).toEqual({
+			receipts: false,
+			replies: true,
+			reactions: true,
+			voiceNotes: false
+		});
 		expect(capabilitiesOf('Zulip')).toEqual(DEFAULT_CAPABILITIES);
 		expect(supportsReceipts('Zulip')).toBe(false);
 		expect(supportsReplies('Zulip')).toBe(false);

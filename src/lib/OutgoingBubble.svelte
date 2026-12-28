@@ -78,7 +78,14 @@
 		{#if item.file}
 			<div class="my-0.5">
 				<AttachmentView
-					file={{ type: 'unknown', ...item.file }}
+					file={{
+						type: item.file.voice ? 'audio' : 'unknown',
+						name: item.file.name,
+						mimeType: item.file.mimeType,
+						bytes: item.file.bytes,
+						seconds: item.file.voice?.seconds,
+						voice: !!item.file.voice
+					}}
 					onBubble={darkBubble}
 					src={outboxFileUrl(item.id)}
 				/>

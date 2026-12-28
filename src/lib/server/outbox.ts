@@ -10,6 +10,7 @@ import type { InboxPage, Outgoing } from '../inbox.ts';
 import { MAX_FILE } from '../files.ts';
 import { general } from '../general.ts';
 import { closedBySending, sendTime, SOONEST } from '../rules.ts';
+import { MAX_VOICE_SECONDS, oggOpusSeconds, VOICE_TYPE, type VoiceDetails } from '../voice.ts';
 import { supportsReactions, supportsReplies } from '../channels.ts';
 import { activeBackend } from './backend/active.ts';
 import { SendError, type MessageReader, type MessageSender } from './backend/index.ts';
@@ -26,7 +27,7 @@ import {
 import { savedPeople } from './findPeople.ts';
 import type { Channel, Person } from '../types.ts';
 import { emitAutomationEvent } from './automations/events.ts';
-import { channelOn } from './channels.ts';
+import { channelOn, voiceNotesOn } from './channels.ts';
 import type { Db } from './db/index.ts';
 import { expireDraftsForConversation } from './drafts.ts';
 import {
@@ -213,12 +214,37 @@ async function describe(db: Db, ownerId: string, id: string) {
 	return found;
 }
 
+/** What goes on a voice message. The length is read from the audio, not taken from the screen. */
+async function describeVoice(
+	db: Db,
+	ownerId: string,
+	id: string,
+	chat: typeof conversation.$inferSelect,
+	{ text, voice }: { text: string; voice: Voice }
+) {
+	if (text) throw new Refused('A voice message goes on its own, without words.');
+	if (!voiceNotesOn(chat.channel)) {
+		throw new Refused(`${chat.channel} cannot take a voice message from here.`);
+	}
+	const found = await describe(db, ownerId, id);
+	const kept = await keptFile(db, ownerId, id);
+	const seconds = found.mimeType === VOICE_TYPE ? oggOpusSeconds(kept.data) : undefined;
+	if (!seconds) throw new Refused('That is not a recording that can go as a voice message.');
+	// A second over is the recorder stopping late.
+	if (seconds > MAX_VOICE_SECONDS + 1) throw new Refused('That recording is too long.');
+	return { ...found, voice: { seconds, waveform: voice.waveform } };
+}
+
+type Voice = Pick<VoiceDetails, 'waveform'>;
+
 async function upload(db: Db, row: Row, beeper: MessageSender) {
 	const kept = await keptFile(db, row.ownerId, row.id);
 	// Never the words without the file they went with.
 	if (!kept) throw new SendError('The file is no longer here.', true);
 	const { name, mimeType, data } = kept;
-	return { uploadID: await beeper.upload({ name, mimeType, data }), fileName: name, mimeType };
+	const uploadID = await beeper.upload({ name, mimeType, data });
+	const voice = row.file?.voice;
+	return { uploadID, fileName: name, mimeType, ...(voice && { voice }) };
 }
 
 /**
@@ -329,8 +355,17 @@ export async function sendMessage(
 		conversationId,
 		text,
 		file,
+		voice,
 		replyToId
-	}: { id: string; conversationId: string; text: string; file?: boolean; replyToId?: string },
+	}: {
+		id: string;
+		conversationId: string;
+		text: string;
+		file?: boolean;
+		/** The file is a recording, to go as a voice message. */
+		voice?: Voice;
+		replyToId?: string;
+	},
 	beeper: MessageSender,
 	now = new Date()
 ): Promise<Outgoing> {
@@ -341,6 +376,11 @@ export async function sendMessage(
 	await mustBeOn(db, ownerId, chat.channel);
 	if (await busy(db, ownerId, now)) throw new Refused(TOO_MANY);
 	const replying = await replyOk(db, ownerId, chat, replyToId);
+	const attached = voice
+		? await describeVoice(db, ownerId, id, chat, { text, voice })
+		: file
+			? await describe(db, ownerId, id)
+			: null;
 
 	const [added] = await db
 		.insert(outbox)
@@ -349,7 +389,7 @@ export async function sendMessage(
 			id,
 			conversationId,
 			text,
-			file: file ? await describe(db, ownerId, id) : null,
+			file: attached,
 			replyToId: replying,
 			state: 'sending',
 			handedAt: now,
@@ -669,16 +709,22 @@ export async function scheduleMessage(
 		text: string;
 		at: Date;
 		file?: boolean;
+		voice?: Voice;
 		replyToId?: string;
 	},
 	now = new Date()
 ): Promise<Outgoing> {
-	const { id, conversationId, text, at, file, replyToId } = message;
+	const { id, conversationId, text, at, file, voice, replyToId } = message;
 	const chat = await chatOf(db, ownerId, conversationId);
 	const had = await read(db, ownerId, id);
 	if (had) return shape(had);
 	await mustBeOn(db, ownerId, chat.channel);
 	const replying = await replyOk(db, ownerId, chat, replyToId);
+	const attached = voice
+		? await describeVoice(db, ownerId, id, chat, { text, voice })
+		: file
+			? await describe(db, ownerId, id)
+			: null;
 	await db
 		.insert(outbox)
 		.values({
@@ -686,7 +732,7 @@ export async function scheduleMessage(
 			id,
 			conversationId,
 			text,
-			file: file ? await describe(db, ownerId, id) : null,
+			file: attached,
 			replyToId: replying,
 			state: 'scheduled',
 			...times(at, now),

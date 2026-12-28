@@ -41,7 +41,8 @@ import {
 } from '#lib/server/messages.ts';
 import { AGES, MARKS, TIDY } from '#lib/inbox.ts';
 import { isValidChannelName } from '#lib/channels.ts';
-import { channelStates, setChannel } from '#lib/server/channels.ts';
+import { channelStates, setChannel, voiceNotesOn } from '#lib/server/channels.ts';
+import { WAVE_PEAK, WAVE_POINTS } from '#lib/voice.ts';
 import type { RequestHandler } from './$types';
 
 const channelName = z
@@ -58,6 +59,10 @@ const limit = z.number().int().min(1).max(500).optional();
 const ids = z.array(id).max(1000);
 const when = z.coerce.date().nullable();
 const days = z.literal(AGES);
+/** The file uploaded is a recording. Its length is read from the audio on the server. */
+const voice = z
+	.object({ waveform: z.array(z.number().int().min(0).max(WAVE_PEAK)).max(WAVE_POINTS) })
+	.optional();
 const marks = z.object({
 	id,
 	seenAt: when,
@@ -96,6 +101,7 @@ const body = z.discriminatedUnion('want', [
 		text: z.string().trim().max(10_000),
 		/** A file was uploaded under this id. */
 		file: z.boolean().optional(),
+		voice,
 		/** The message this answers. */
 		replyTo: id.optional()
 	}),
@@ -134,6 +140,7 @@ const body = z.discriminatedUnion('want', [
 		conversation: id,
 		text: z.string().trim().max(10_000),
 		file: z.boolean().optional(),
+		voice,
 		replyTo: id.optional(),
 		at: z.coerce.date()
 	}),
@@ -176,6 +183,9 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	if (!parsed.success) error(400, 'Not understood.');
 	const asked = parsed.data;
 	if ((asked.want === 'send' || asked.want === 'schedule') && !asked.text && !asked.file) {
+		error(400, 'Nothing to send.');
+	}
+	if ((asked.want === 'send' || asked.want === 'schedule') && asked.voice && !asked.file) {
 		error(400, 'Nothing to send.');
 	}
 	const db = await getDb(dev);
@@ -258,7 +268,11 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 				asked.only ? asked.only.includes(c.id) : !asked.person || c.kind === 'direct'
 			)
 			.map((c) => c.id);
-		return json({ ...page, outgoing: await outgoing(db, user.id, shown) });
+		// The channels here that a voice message can go on, so the box offers to record one.
+		const voiceNotes = [...new Set(page.conversations.map((c) => c.channel))].filter((c) =>
+			voiceNotesOn(c)
+		);
+		return json({ ...page, voiceNotes, outgoing: await outgoing(db, user.id, shown) });
 	}
 	// Only ever reached by your own tap: the checks above need your session and this app.
 	if (
@@ -286,8 +300,8 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 			else if (asked.want === 'reschedule') {
 				return json({ sent: await reschedule(db, user.id, asked.id, asked.at) });
 			} else if (asked.want === 'schedule') {
-				const { id: sendId, conversation: conversationId, text, file, at, replyTo } = asked;
-				const message = { id: sendId, conversationId, text, file, at, replyToId: replyTo };
+				const { id: sendId, conversation: conversationId, text, file, voice, at, replyTo } = asked;
+				const message = { id: sendId, conversationId, text, file, voice, at, replyToId: replyTo };
 				return json({ sent: await scheduleMessage(db, user.id, message) });
 			} else {
 				const message =
@@ -297,6 +311,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 								conversationId: asked.conversation,
 								text: asked.text,
 								file: asked.file,
+								voice: asked.voice,
 								replyToId: asked.replyTo
 							}
 						: undefined;

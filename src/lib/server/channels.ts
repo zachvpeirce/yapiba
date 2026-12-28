@@ -9,7 +9,7 @@
  * `server/beeper/` so MCP tools and automations can read channel states cleanly.
  */
 import { and, eq } from 'drizzle-orm';
-import { isValidChannelName } from '../channels.ts';
+import { capabilitiesOf, isValidChannelName } from '../channels.ts';
 import type { Channel } from '../types.ts';
 import type { Db } from './db/index.ts';
 import { beeperConnection, channelSetting, conversation } from './db/schema.ts';
@@ -89,4 +89,16 @@ export async function setChannel(
 			target: [channelSetting.ownerId, channelSetting.channel],
 			set: { enabled, updatedAt: now }
 		});
+}
+
+/**
+ * Whether a voice message may go on this channel. `YAP_VOICE_NOTES` names channels to try it on,
+ * comma between them, before the table in `channels.ts` says they work.
+ */
+export function voiceNotesOn(
+	channel: string,
+	env: Record<string, string | undefined> = process.env
+) {
+	const tried = (env.YAP_VOICE_NOTES ?? '').split(',').map((c) => c.trim().toLowerCase());
+	return capabilitiesOf(channel).voiceNotes || tried.includes(channel.trim().toLowerCase());
 }

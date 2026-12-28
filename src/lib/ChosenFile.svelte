@@ -1,13 +1,14 @@
 <!-- The file waiting in the message box, with a way to take it back out. -->
 <script lang="ts">
 	import { kindOf, sizeText } from '#lib/files.ts';
+	import type { VoiceFile } from '#lib/voice.ts';
 
-	let { file, onremove }: { file: File; onremove: () => void } = $props();
+	let { file, onremove }: { file: VoiceFile; onremove: () => void } = $props();
 
 	// Shown from this device: nothing has been sent anywhere yet.
 	let preview = $state('');
 	$effect(() => {
-		if (kindOf({ type: 'unknown', mimeType: file.type }) !== 'image') return;
+		if (!file.voice && kindOf({ type: 'unknown', mimeType: file.type }) !== 'image') return;
 		const url = URL.createObjectURL(file);
 		preview = url;
 		return () => {
@@ -20,7 +21,9 @@
 <div
 	class="mb-2 flex items-center gap-2 rounded-[10px] bg-slate-100 p-1.5 text-xs dark:bg-slate-800"
 >
-	{#if preview}
+	{#if file.voice}
+		<audio src={preview} controls class="h-10 min-w-0 flex-1" aria-label="Your recording"></audio>
+	{:else if preview}
 		<img
 			src={preview}
 			alt=""
@@ -42,7 +45,9 @@
 			</svg>
 		</span>
 	{/if}
-	<span class="min-w-0 flex-1 truncate font-semibold">{file.name}</span>
-	<span class="shrink-0 muted">{sizeText(file.size)}</span>
+	{#if !file.voice}
+		<span class="min-w-0 flex-1 truncate font-semibold">{file.name}</span>
+		<span class="shrink-0 muted">{sizeText(file.size)}</span>
+	{/if}
 	<button type="button" class="btn-quiet shrink-0" onclick={onremove}>Remove</button>
 </div>

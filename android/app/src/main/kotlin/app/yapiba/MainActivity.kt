@@ -1,9 +1,11 @@
 package app.yapiba
 
 import android.app.Activity
+import android.Manifest
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +14,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -35,6 +38,9 @@ class MainActivity : Activity() {
     private lateinit var failed: View
     private var origin: String? = null
     private var picking: ValueCallback<Array<Uri>>? = null
+
+    /** The page's wait for the microphone, while Android asks you. */
+    private var listening: PermissionRequest? = null
     private var synced = false
     private var back: OnBackInvokedCallback? = null
 
@@ -158,6 +164,23 @@ class MainActivity : Activity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            // Only the microphone, and only for our own server.
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val home = origin
+                if (home == null || !Address.sameOrigin(request.origin.toString(), home) ||
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources
+                ) {
+                    return request.deny()
+                }
+                val had = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                if (had == PackageManager.PERMISSION_GRANTED) {
+                    return request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                }
+                listening?.deny()
+                listening = request
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), ASK_MICROPHONE)
+            }
+
             override fun onShowFileChooser(
                 view: WebView,
                 callback: ValueCallback<Array<Uri>>,
@@ -248,6 +271,21 @@ class MainActivity : Activity() {
         getSystemService(DownloadManager::class.java).enqueue(request)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != ASK_MICROPHONE) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            listening?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+        } else {
+            listening?.deny()
+        }
+        listening = null
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PICK_FILE) return
@@ -308,6 +346,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val PICK_FILE = 2
+        const val ASK_MICROPHONE = 3
 
         // Kept while the screen is made again, so here and not on it.
         var stoppedAt = -60_000L

@@ -3,7 +3,7 @@
  * one that is not allowed to. Called only from `server/outbox.ts`, which a person's tap reaches
  * and an agent never does. Errors never carry what Beeper answered.
  */
-import { SendError, type MessageSender, type NewChat } from '../backend/index.ts';
+import { SendError, type Attached, type MessageSender, type NewChat } from '../backend/index.ts';
 import type { BeeperUser } from './api.ts';
 import { addressAt, reach, REFUSED } from './address.ts';
 
@@ -12,6 +12,12 @@ export type { Attached, SendState, Upload } from '../backend/index.ts';
 export type BeeperSender = MessageSender;
 
 type Status = 'SUCCESS' | 'PENDING' | 'FAIL_RETRIABLE' | 'FAIL_PERMANENT';
+
+/** Beeper takes no waveform: it is told the kind and the length. */
+const asBeeper = ({ voice, ...file }: Attached) => ({
+	...file,
+	...(voice && { type: 'voice-note', duration: voice.seconds })
+});
 
 /** `at` is a port on this computer, or an address (`address.ts`). */
 export function beeperSender(
@@ -147,7 +153,7 @@ export function beeperSender(
 		async send(chatId, text, attachment, replyTo) {
 			const answer = await call<{ chatID?: string; pendingMessageID?: string }>(messages(chatId), {
 				...(text && { text }),
-				...(attachment && { attachment }),
+				...(attachment && { attachment: asBeeper(attachment) }),
 				...(replyTo && { replyToMessageID: replyTo })
 			});
 			if (!answer.pendingMessageID) {

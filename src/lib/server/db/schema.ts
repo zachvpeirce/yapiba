@@ -10,6 +10,7 @@ import {
 	timestamp,
 	uniqueIndex
 } from 'drizzle-orm/pg-core';
+import type { Outgoing } from '../../inbox.ts';
 import type { DevicePrefs } from '../../alerts.ts';
 import type { Receipt, StoredAttachment } from '../../types.ts';
 
@@ -329,7 +330,7 @@ export const outbox = pgTable(
 		conversationId: text('conversation_id').notNull(),
 		text: text('text').notNull(),
 		/** Set when a file goes with it. The bytes are in `outbox_file`. */
-		file: jsonb('file').$type<{ name: string; mimeType: string; bytes: number }>(),
+		file: jsonb('file').$type<Outgoing['file']>(),
 		/** 'unknown' may or may not have gone, so it is never sent again by itself. */
 		state: text('state')
 			.$type<'scheduled' | 'held' | 'cancelled' | 'sending' | 'sent' | 'failed' | 'unknown'>()

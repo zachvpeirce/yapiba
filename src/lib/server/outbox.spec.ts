@@ -2,12 +2,15 @@ import { eq } from 'drizzle-orm';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { madeUpWebm } from '../voice.standin.ts';
+import { webmToOgg } from '../voice.ts';
 import { beeperSender } from './beeper/send.ts';
 import { standin, type Sending } from './beeper/standin.ts';
 import { openDb, type Db } from './db/index.ts';
 import { conversation, message as stored } from './db/schema.ts';
 import {
 	clearOutgoing,
+	keepFile,
 	outgoing,
 	PER_MINUTE,
 	reactTo,
@@ -266,4 +269,59 @@ it('never hands a chat from another source to this one', async () => {
 	await expect(sendWaiting(db, me, 'later', other, NOW)).rejects.toThrow(Refused);
 	expect(pretend.sent).toEqual([]);
 	expect(pretend.reacted).toEqual([]);
+});
+
+/** Two seconds of made-up audio, kept as the screen would before sending it. */
+const record = (id = 'one', mimeType = 'audio/ogg', data = webmToOgg(madeUpWebm(100).webm)) =>
+	keepFile(db, me, id, { name: 'voice-message.ogg', mimeType, data }, NOW);
+const voiceNote = (id = 'one') => ({
+	id,
+	conversationId: 'chat',
+	text: '',
+	file: true,
+	voice: { waveform: [0, 512, 1024] }
+});
+
+it('sends no voice message on a channel not switched on for it', async () => {
+	await record();
+	await expect(sendMessage(db, me, voiceNote(), beeper(), NOW)).rejects.toThrow(Refused);
+	await expect(scheduleMessage(db, me, { ...voiceNote(), at: later(3_600_000) })).rejects.toThrow(
+		Refused
+	);
+	expect(pretend.sent).toEqual([]);
+});
+
+it('sends a recording as a voice message, with its length read from the audio', async () => {
+	vi.stubEnv('YAP_VOICE_NOTES', 'signal, whatsapp');
+	await record();
+	const sent = await sendMessage(db, me, voiceNote(), beeper(), NOW);
+	const seconds = 2 - 312 / 48_000;
+	expect(sent.file?.voice).toEqual({ seconds, waveform: [0, 512, 1024] });
+	expect(pretend.sent).toMatchObject([
+		{ attachment: { mimeType: 'audio/ogg', type: 'voice-note', duration: seconds } }
+	]);
+	// Beeper is told nothing it does not take.
+	expect(pretend.sent[0].attachment).not.toHaveProperty('voice');
+});
+
+it('keeps a voice message a voice message when it is scheduled', async () => {
+	vi.stubEnv('YAP_VOICE_NOTES', 'WhatsApp');
+	await record();
+	const held = await scheduleMessage(db, me, { ...voiceNote(), at: later(3_600_000) }, NOW);
+	expect(held.file?.voice).toBeDefined();
+	await sendWaiting(db, me, 'one', beeper(), later(1000));
+	expect(pretend.sent).toMatchObject([{ attachment: { type: 'voice-note' } }]);
+});
+
+it('refuses words with a voice message, and what is not a recording', async () => {
+	vi.stubEnv('YAP_VOICE_NOTES', 'WhatsApp');
+	await record();
+	await expect(
+		sendMessage(db, me, { ...voiceNote(), text: 'hello' }, beeper(), NOW)
+	).rejects.toThrow('without words');
+	await record('two', 'audio/ogg', new Uint8Array([1, 2, 3]));
+	await expect(sendMessage(db, me, voiceNote('two'), beeper(), NOW)).rejects.toThrow(Refused);
+	await record('three', 'audio/webm');
+	await expect(sendMessage(db, me, voiceNote('three'), beeper(), NOW)).rejects.toThrow(Refused);
+	expect(pretend.sent).toEqual([]);
 });

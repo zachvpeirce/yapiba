@@ -311,6 +311,23 @@ describe('sending through Matrix', () => {
 		await sender().react(alexRoom().id, target, '👍', false);
 		expect(server.sent.at(-1)!.type).toBe('m.room.redaction');
 	});
+
+	it('marks a voice message as one, so a bridge sends it that way', async () => {
+		const uploadID = await sender().upload({
+			name: 'voice-message.ogg',
+			mimeType: 'audio/ogg',
+			data: new Uint8Array([1])
+		});
+		const voice = { seconds: 2.5, waveform: [0, 1024] };
+		const file = { uploadID, fileName: 'voice-message.ogg', mimeType: 'audio/ogg', voice };
+		await sender().send(alexRoom().id, '', file, undefined, 'three');
+		expect(server.sent[0].content).toMatchObject({
+			msgtype: 'm.audio',
+			info: { mimetype: 'audio/ogg', duration: 2500 },
+			'org.matrix.msc3245.voice': {},
+			'org.matrix.msc1767.audio': { duration: 2500, waveform: [0, 1024] }
+		});
+	});
 });
 
 describe('the switches', () => {

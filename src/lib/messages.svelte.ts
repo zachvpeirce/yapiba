@@ -73,13 +73,17 @@ export const askLink = (identityId: string, personId: string, yes: boolean) =>
 export const askContact = (identityId: string, name: string) =>
 	ask<{ done: boolean }>({ want: 'contact', identityId, name });
 
+type Voice = { waveform: number[] };
+
 /** `id` stays the same for a retry of the same tap, so it cannot send twice. */
 export const askSend = (
 	id: string,
 	conversation: string,
 	text: string,
 	file = false,
-	replyTo?: string
+	replyTo?: string,
+	/** Set when the file is a recording, to go as a voice message. */
+	voice?: Voice
 ) =>
 	ask<{ sent?: Outgoing; refused?: string }>({
 		want: 'send',
@@ -87,7 +91,8 @@ export const askSend = (
 		conversation,
 		text,
 		file,
-		replyTo
+		replyTo,
+		voice
 	});
 
 export type Startable = {
@@ -178,8 +183,9 @@ export const askSchedule = (
 	text: string,
 	at: Date,
 	file = false,
-	replyTo?: string
-) => ask<Answer>({ want: 'schedule', id, conversation, text, at, file, replyTo });
+	replyTo?: string,
+	voice?: Voice
+) => ask<Answer>({ want: 'schedule', id, conversation, text, at, file, replyTo, voice });
 
 export const askReschedule = (id: string, at: Date) => ask<Answer>({ want: 'reschedule', id, at });
 

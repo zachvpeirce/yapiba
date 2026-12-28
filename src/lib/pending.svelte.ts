@@ -1,3 +1,5 @@
+import type { VoiceFile } from './voice.ts';
+
 /**
  * What you pressed Send on and Yapiba has not answered for yet. The reply box empties at once, so
  * the words are held here: outside the screen, so leaving it cannot lose a failed one.
@@ -8,7 +10,7 @@ export type Pending = {
 	screen: string;
 	to: string;
 	words: string;
-	file?: File;
+	file?: VoiceFile;
 	replyTo?: string;
 	/** Set when scheduling: the time picked. */
 	when?: Date;
