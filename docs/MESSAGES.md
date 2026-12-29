@@ -252,6 +252,20 @@ paperclip, or paste it.
 - Copies are thrown away a day after the message is sent, cancelled or cleared.
 - `node build` outside the container needs `BODY_SIZE_LIMIT=26M`.
 
+**Voice messages.** Where a channel takes them, an empty reply box has a microphone button. Tap
+it, speak, tap **Done**, play it back, then Send or Schedule. A recording goes on its own,
+without words, up to 5 minutes. Agents and rules cannot send one.
+
+- The browser records Opus, which is repacked from WebM into Ogg on your device
+  (`src/lib/voice.ts`), not encoded again. The server reads the length from the audio.
+- Beeper is told it is a `voice-note`; a Matrix message is marked as MSC3245 voice.
+- It needs an `https` address (or `localhost`), and a browser that records Opus. A browser that
+  cannot shows no button.
+- **Every channel is off until it has been tried.** Name the ones to try in `YAP_VOICE_NOTES`,
+  such as `YAP_VOICE_NOTES=WhatsApp,Signal`, and restart. Send one to yourself and check on a
+  phone that it arrives as a voice message, not a file, and plays. A channel that works is then
+  switched on in `src/lib/channels.ts`.
+
 Not known until tried for real: whether the read-only token may fetch files, which addresses
 Beeper gives, which file types and sizes each network accepts, and whether HEIC photos show
 (many browsers cannot).

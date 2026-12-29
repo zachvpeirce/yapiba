@@ -2,6 +2,7 @@
  * The shapes of the Messages list and a conversation. The list is filtered and searched on the
  * server, 50 at a time (`server/messages.ts`).
  */
+import type { VoiceDetails } from './voice.ts';
 import type { Channel, Conversation, Message } from './types.ts';
 
 /** One at a time. `written` is anything waiting to be sent: a draft, a scheduled or a suggested message. */
@@ -98,6 +99,8 @@ export type ChatPage = {
 	outgoing?: Outgoing[];
 	/** Which source these chats come from, so screens name it right. */
 	source?: 'beeper' | 'matrix';
+	/** The channels here a voice message can be recorded for. */
+	voiceNotes?: Channel[];
 };
 
 /** A message you asked to send, and how far it got. */
@@ -108,7 +111,7 @@ export type Outgoing = {
 	/** The message it answers. */
 	replyToId?: string;
 	/** The file going with it. */
-	file?: { name: string; mimeType: string; bytes: number };
+	file?: { name: string; mimeType: string; bytes: number; voice?: VoiceDetails };
 	at: Date;
 	/** 'held' is a scheduled one that did not go and waits for you. */
 	state: 'scheduled' | 'held' | 'sending' | 'sent' | 'failed' | 'unknown';

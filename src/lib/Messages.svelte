@@ -24,6 +24,8 @@
 	import SoloHeader from '#lib/SoloHeader.svelte';
 	import StatusMark from '#lib/StatusMark.svelte';
 	import TaskPanel from '#lib/TaskPanel.svelte';
+	import VoiceRecorder from '#lib/VoiceRecorder.svelte';
+	import type { VoiceFile } from '#lib/voice.ts';
 	import { isPaused } from '#lib/channels.svelte.ts';
 	import { replyChat } from '#lib/replyChat.ts';
 	import { displayName } from '#lib/contact.ts';
@@ -108,7 +110,7 @@
 	const kept = untrack(() => unsent[screen]);
 	let picked = $state(kept?.conversationId ?? before?.picked ?? untrack(() => groupId) ?? asked);
 	let text = $state(kept?.text ?? '');
-	let file = $state.raw<File | undefined>(kept?.file);
+	let file = $state.raw<VoiceFile | undefined>(kept?.file);
 	let chooser = $state<HTMLInputElement>();
 	let scroller = $state<HTMLElement>();
 	let box = $state<HTMLTextAreaElement>();
@@ -504,6 +506,17 @@
 		pendingOn(screen).filter((p) => byId.has(p.to) && !shown?.outgoing?.some((o) => o.id === p.id))
 	);
 	const canAttach = $derived(sync.canSend && !sync.sample);
+	const takesVoice = (channel?: Channel) => !!channel && !!shown?.voiceNotes?.includes(channel);
+	/** Why the recording in the box cannot go as things stand. */
+	const voiceHeld = $derived(
+		!file?.voice || !target
+			? ''
+			: !takesVoice(target.channel)
+				? `${target.channel} cannot take a voice message. Pick another channel, or remove it.`
+				: text.trim()
+					? 'A voice message goes on its own. Remove it or the words.'
+					: ''
+	);
 
 	function attach(chosen: File | undefined) {
 		if (!chosen || !canAttach) return;
@@ -700,13 +713,14 @@
 		setPending({ ...item, problem: undefined });
 		toEnd();
 		try {
+			const voice = chosen?.voice && { waveform: chosen.voice.waveform };
 			if (chosen) {
 				const { refused } = await askUpload(sendId, chosen);
 				if (refused) return failedToGo(item, refused, quoted);
 			}
 			const { sent, refused } = when
-				? await askSchedule(sendId, to, words, when, !!chosen, replyTo)
-				: await askSend(sendId, to, words, !!chosen, replyTo);
+				? await askSchedule(sendId, to, words, when, !!chosen, replyTo, voice)
+				: await askSend(sendId, to, words, !!chosen, replyTo, voice);
 			if (!sent) {
 				const why = when ? 'That was not scheduled.' : 'That did not send.';
 				return failedToGo(item, refused ?? why, quoted);
@@ -741,7 +755,7 @@
 
 	function schedule(at: Date) {
 		const to = target?.id;
-		if (!to || (!text.trim() && !file) || sending) return;
+		if (!to || (!text.trim() && !file) || voiceHeld || sending) return;
 		later = false;
 		take(to, at);
 	}
@@ -782,7 +796,9 @@
 			const response = await fetch(outboxFileUrl(item.id));
 			if (!response.ok) throw new Error(String(response.status));
 			const { name, mimeType } = item.file;
-			file = new File([await response.blob()], name, { type: mimeType });
+			const back: VoiceFile = new File([await response.blob()], name, { type: mimeType });
+			back.voice = item.file.voice;
+			file = back;
 			return true;
 		} catch {
 			sendProblem = 'The file could not be put back. Attach it again.';
@@ -802,8 +818,8 @@
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if ((!text.trim() && !file) || !target || sending || target.away || isPaused(target.channel))
-			return;
+		if ((!text.trim() && !file) || voiceHeld || !target || sending) return;
+		if (target.away || isPaused(target.channel)) return;
 		if (!sync.sample) {
 			if (sync.canSend && !isPaused(target.channel)) take(target.id);
 			return;
@@ -1199,7 +1215,7 @@
 									? quoteOf(byMessage.get(item.replyTo)!)
 									: undefined}
 								local={{
-									fileName: item.file?.name,
+									fileName: item.file?.voice ? 'Voice message' : item.file?.name,
 									scheduling: !!item.when,
 									busy: sending,
 									onretry: () => deliver(item, byMessage.get(item.replyTo ?? '')),
@@ -1517,6 +1533,8 @@
 											onclick={track}
 											onblur={() => (emojiClosed = undefined)}
 											onpaste={paste}
+											disabled={!!file?.voice && !text}
+											placeholder={file?.voice ? 'Sent on its own' : undefined}
 											aria-autocomplete="list"
 											aria-controls={emojiChoices.length ? 'emoji-choices' : undefined}
 											aria-activedescendant={emojiChoices.length
@@ -1528,6 +1546,20 @@
 												'field-sizing-content max-h-32 min-h-10 min-w-0 flex-1 resize-none field',
 												composerWash && 'anim-composer-wash'
 											]}></textarea>
+										{#if canAttach}
+											<VoiceRecorder
+												offered={takesVoice(target.channel) &&
+													!target.away &&
+													!isPaused(target.channel) &&
+													!text &&
+													!file}
+												onrecorded={(recorded) => {
+													file = recorded;
+													sendProblem = '';
+												}}
+												onproblem={(problem) => (sendProblem = problem)}
+											/>
+										{/if}
 										{#if emojiChoices.length}
 											<EmojiSuggest
 												id="emoji-choices"
@@ -1545,6 +1577,7 @@
 										disabled={!(sync.sample || sync.canSend) ||
 											!!target.away ||
 											sending ||
+											!!voiceHeld ||
 											(!text.trim() && !file)}
 										onpick={replyIn}
 										onlater={sync.canSend && !sync.sample && !target.away
@@ -1553,6 +1586,15 @@
 									/>
 								</div>
 							</form>
+
+							{#if voiceHeld}
+								<p
+									class="mt-1.5 text-center text-xs font-semibold text-amber-700 dark:text-amber-300"
+									role="status"
+								>
+									{voiceHeld}
+								</p>
+							{/if}
 
 							<!-- Outside the form so Return in the time box never sends. -->
 							{#if later && (text.trim() || file)}

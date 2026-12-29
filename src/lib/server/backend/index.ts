@@ -8,6 +8,7 @@
  * Nothing here may put message text, tokens or a server's own words in an error or a log.
  */
 import type { Channel, StoredAttachment } from '../../types.ts';
+import type { VoiceDetails } from '../../voice.ts';
 import type { Db } from '../db/index.ts';
 
 export type BackendId = 'beeper' | 'matrix';
@@ -155,7 +156,13 @@ export type NewChat = {
 export type SendState = 'sending' | 'sent' | 'failed';
 export type Upload = { name: string; mimeType: string; data: Uint8Array };
 /** A file already given to the source, and what to call it. */
-export type Attached = { uploadID: string; fileName: string; mimeType: string };
+export type Attached = {
+	uploadID: string;
+	fileName: string;
+	mimeType: string;
+	/** Set when it is to go as a voice message. */
+	voice?: VoiceDetails;
+};
 
 /**
  * Hands over, once. A sender never retries a send by itself, and says `notSent` only when it is

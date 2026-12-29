@@ -8,6 +8,8 @@ export type ChannelCapabilities = {
 	receipts: boolean;
 	replies: boolean;
 	reactions: boolean;
+	/** Takes a recording as a voice message. On only once seen to work on a real chat. */
+	voiceNotes: boolean;
 };
 
 export type NetworkSpec = {
@@ -24,7 +26,8 @@ export type NetworkSpec = {
 export const DEFAULT_CAPABILITIES: ChannelCapabilities = {
 	receipts: false,
 	replies: false,
-	reactions: false
+	reactions: false,
+	voiceNotes: false
 };
 
 /** Small table of known networks and what each supports. */
@@ -33,31 +36,31 @@ export const KNOWN_NETWORKS: readonly NetworkSpec[] = [
 		channel: 'WhatsApp',
 		aliases: ['whatsapp'],
 		bridgeTypes: ['whatsapp'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Instagram',
 		aliases: ['instagram'],
 		bridgeTypes: ['instagram'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Messenger',
 		aliases: ['messenger', 'facebook', 'facebook messenger'],
 		bridgeTypes: ['facebook', 'meta'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Telegram',
 		aliases: ['telegram'],
 		bridgeTypes: ['telegram'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Signal',
 		aliases: ['signal'],
 		bridgeTypes: ['signal'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		// Beeper Cloud only (announced 2026-06). Nothing about replies, reactions or receipts is
@@ -65,49 +68,49 @@ export const KNOWN_NETWORKS: readonly NetworkSpec[] = [
 		channel: 'Line',
 		aliases: ['line', 'line messenger'],
 		bridgeTypes: ['line'],
-		capabilities: { receipts: false, replies: false, reactions: false }
+		capabilities: { receipts: false, replies: false, reactions: false, voiceNotes: false }
 	},
 	{
 		channel: 'Google Voice',
 		aliases: ['google voice'],
 		bridgeTypes: ['googlevoice', 'gvoice'],
-		capabilities: { receipts: false, replies: false, reactions: false }
+		capabilities: { receipts: false, replies: false, reactions: false, voiceNotes: false }
 	},
 	{
 		channel: 'SMS',
 		aliases: ['sms', 'android sms'],
 		bridgeTypes: ['sms', 'androidsms'],
-		capabilities: { receipts: false, replies: false, reactions: false }
+		capabilities: { receipts: false, replies: false, reactions: false, voiceNotes: false }
 	},
 	{
 		channel: 'iMessage',
 		aliases: ['imessage'],
 		bridgeTypes: ['imessage', 'imessagego'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Google Messages',
 		aliases: ['google messages'],
 		bridgeTypes: ['gmessages'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Google Chat',
 		aliases: ['google chat'],
 		bridgeTypes: ['gchat'],
-		capabilities: { receipts: false, replies: true, reactions: true }
+		capabilities: { receipts: false, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Slack',
 		aliases: ['slack'],
 		bridgeTypes: ['slack'],
-		capabilities: { receipts: false, replies: true, reactions: true }
+		capabilities: { receipts: false, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Discord',
 		aliases: ['discord'],
 		bridgeTypes: ['discord'],
-		capabilities: { receipts: false, replies: true, reactions: true }
+		capabilities: { receipts: false, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		// Capabilities here are guesses, not read from Beeper.
@@ -116,19 +119,19 @@ export const KNOWN_NETWORKS: readonly NetworkSpec[] = [
 		channel: 'LinkedIn',
 		aliases: ['linkedin'],
 		bridgeTypes: ['linkedin'],
-		capabilities: { receipts: true, replies: false, reactions: true }
+		capabilities: { receipts: true, replies: false, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'X',
 		aliases: ['x', 'twitter'],
 		bridgeTypes: ['twitter', 'x'],
-		capabilities: { receipts: true, replies: true, reactions: true }
+		capabilities: { receipts: true, replies: true, reactions: true, voiceNotes: false }
 	},
 	{
 		channel: 'Email',
 		aliases: ['email'],
 		bridgeTypes: ['email'],
-		capabilities: { receipts: false, replies: false, reactions: false }
+		capabilities: { receipts: false, replies: false, reactions: false, voiceNotes: false }
 	}
 ];
 

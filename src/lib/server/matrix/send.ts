@@ -120,7 +120,19 @@ export function matrixSender(config: MatrixConfig, patience = 30_000): MessageSe
 							body: text || attachment.fileName,
 							filename: attachment.fileName,
 							url: attachment.uploadID,
-							info: { mimetype: attachment.mimeType, size: sizes.get(attachment.uploadID) }
+							info: {
+								mimetype: attachment.mimeType,
+								size: sizes.get(attachment.uploadID),
+								...(attachment.voice && { duration: Math.round(attachment.voice.seconds * 1000) })
+							},
+							// What marks audio as a voice message, for the bridges (MSC3245).
+							...(attachment.voice && {
+								'org.matrix.msc3245.voice': {},
+								'org.matrix.msc1767.audio': {
+									duration: Math.round(attachment.voice.seconds * 1000),
+									waveform: attachment.voice.waveform
+								}
+							})
 						}
 					: { msgtype: 'm.text', body: text }),
 				...(replyTo && { 'm.relates_to': { 'm.in_reply_to': { event_id: replyTo } } })

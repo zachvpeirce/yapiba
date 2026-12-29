@@ -2,7 +2,7 @@
 type Env = Record<string, string | undefined>;
 
 const PERMISSIONS =
-	'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()';
+	'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()';
 
 /** What to add to an answer for this address. Existing headers are never overwritten. */
 export function securityHeaders(path: string, env: Env): Record<string, string> {
