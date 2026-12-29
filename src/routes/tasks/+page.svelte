@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SearchInput from '#lib/SearchInput.svelte';
 	import ContactPicker from '#lib/ContactPicker.svelte';
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
@@ -391,11 +392,11 @@
 			role="group"
 			aria-label="Filter tasks"
 		>
-			<input
-				bind:this={searchInput}
+			<SearchInput
+				bind:ref={searchInput}
 				bind:value={search}
-				type="search"
-				class="w-full field !py-1 sm:max-w-56 sm:min-w-44 sm:flex-1"
+				class="w-full sm:max-w-56 sm:min-w-44 sm:flex-1"
+				inputClass="!py-1"
 				aria-label="Search tasks"
 				placeholder="Search title, note, or contact…"
 			/>
