@@ -265,6 +265,24 @@
 		});
 	});
 
+	// The keyboard opening, or a growing reply box, shortens the list. A browser keeps the top
+	// line still, which would hide the newest messages: keep the bottom line still instead.
+	$effect(() => {
+		const list = scroller;
+		if (!list) return;
+		let height = list.clientHeight;
+		const resized = new ResizeObserver(() => {
+			const lost = height - list.clientHeight;
+			height = list.clientHeight;
+			// Growing at the very end, the browser has already moved the list itself.
+			if (lost > 0 || list.scrollHeight - list.scrollTop - list.clientHeight > 1) {
+				list.scrollTop += lost;
+			}
+		});
+		resized.observe(list);
+		return () => resized.disconnect();
+	});
+
 	let top = before?.top;
 	function scrolled() {
 		if (!scroller) return;
