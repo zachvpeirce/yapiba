@@ -178,7 +178,9 @@
 		</header>
 
 		<div class="relative min-h-0 flex-1 overflow-y-auto p-4" {@attach keepPlace}>
-			<div class="mx-auto grid w-full max-w-5xl items-start gap-4 xl:grid-cols-[1.2fr_1fr]">
+			<div
+				class="mx-auto grid w-full max-w-5xl grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+			>
 				<!-- Left Column: Proposals, Tasks & Notes (context you act on) -->
 				<div class="space-y-4">
 					{#if proposalTasks.length}
