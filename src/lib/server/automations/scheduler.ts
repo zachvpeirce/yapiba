@@ -13,17 +13,21 @@ import { isClosed } from '../../rules.ts';
 import type { Db } from '../db/index.ts';
 import { automationRule, task as taskTable } from '../db/schema.ts';
 import { load as loadRecords, onRecordSaved } from '../records.ts';
-import { drainAutomationEvents, emitAutomationEvent } from './events.ts';
+import { drainAutomationEvents, emitAutomationEvent, runPendingSoon } from './events.ts';
 import { executeRuleSweep } from './executor.ts';
 
 type SchedulerState = {
 	db: () => Promise<Db>;
 	jobs: Cron[];
 	snoozeTimer?: ReturnType<typeof setInterval>;
+	pendingTimer?: ReturnType<typeof setInterval>;
 	unsubscribeRecords?: () => void;
 	seenSnoozeExpired: Set<string>;
 	stopped: boolean;
 };
+
+/** How often waiting runs are looked for: what `settle` can be out by. */
+const PENDING_EVERY = 10_000;
 
 const held = globalThis as { yapAutomationScheduler?: SchedulerState };
 
@@ -148,6 +152,16 @@ export function startAutomations(db: () => Promise<Db>): void {
 		}
 	}, 60_000);
 	state.snoozeTimer.unref();
+	// What was waiting before a restart is in the database, so this picks it up too.
+	state.pendingTimer = setInterval(async () => {
+		if (state.stopped) return;
+		try {
+			runPendingSoon(await db());
+		} catch {
+			// Quiet retry on the next tick.
+		}
+	}, PENDING_EVERY);
+	state.pendingTimer.unref();
 }
 
 export async function stopAutomations(): Promise<void> {
@@ -157,6 +171,7 @@ export async function stopAutomations(): Promise<void> {
 	stopJobs(state);
 	state.unsubscribeRecords?.();
 	if (state.snoozeTimer) clearInterval(state.snoozeTimer);
+	if (state.pendingTimer) clearInterval(state.pendingTimer);
 	held.yapAutomationScheduler = undefined;
 	await drainAutomationEvents();
 }

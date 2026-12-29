@@ -14,7 +14,8 @@ import {
 	ne,
 	or,
 	sql,
-	type SQL
+	type SQL,
+	gt
 } from 'drizzle-orm';
 import type { ChatPage, InboxPage, InboxQuery, Mark, Marks, Tidy } from '../inbox.ts';
 import { plainText, previewText } from '../plain.ts';
@@ -272,10 +273,10 @@ const someoneActive = sql`not coalesce((select bool_and(p.data->>'archivedAt' is
 const flagged = sql`coalesce(${conversation.lastMessageAt} <= ${conversation.needsReplyAt}, false)`;
 
 /**
- * Since the newest thing here, you wrote to the same contact on another one-to-one chat, or
+ * Since a moment, you wrote to the same contact on another one-to-one chat, or
  * talked with them on a call there. Never true of a group.
  */
-const answeredElsewhere = sql`exists (select 1 from participant pa
+const answeredElsewhereSince = (since: SQL) => sql`exists (select 1 from participant pa
 	join channel_identity i on i.owner_id = pa.owner_id and i.id = pa.identity_id and i.confirmed
 	join channel_identity oi
 		on oi.owner_id = i.owner_id and oi.contact_id = i.contact_id and oi.confirmed
@@ -284,9 +285,12 @@ const answeredElsewhere = sql`exists (select 1 from participant pa
 		and oc.kind = 'direct' and oc.id <> ${conversation.id}
 	join message m on m.owner_id = oc.owner_id and m.conversation_id = oc.id
 		and (m.from_me or m.text ~* ${CALL_TAKEN})
-		and not m.reaction and m.at > ${conversation.lastMessageAt}
+		and not m.reaction and m.at > ${since}
 	where pa.owner_id = ${conversation.ownerId} and pa.conversation_id = ${conversation.id}
 		and ${conversation.kind} = 'direct')`;
+
+/** The same since the newest thing here. */
+const answeredElsewhere = answeredElsewhereSince(sql`${conversation.lastMessageAt}`);
 
 /** At least one scheduled message is pending in this conversation. */
 const hasScheduled = sql`exists (select 1 from ${outbox} o
@@ -330,6 +334,103 @@ async function answeredOnes(db: Db, ownerId: string, ids: string[]): Promise<Set
 			)
 		);
 	return new Set(found.map((c) => c.id));
+}
+
+/**
+ * Whether you have answered this chat since `since`: a message or a call that connected here, a
+ * send not read back yet, or being in touch with the same contact elsewhere. A reaction is not
+ * an answer.
+ */
+export async function repliedSince(
+	db: Db,
+	ownerId: string,
+	conversationId: string,
+	since: Date
+): Promise<boolean> {
+	const [here] = await db
+		.select({ id: message.id })
+		.from(message)
+		.where(
+			and(
+				eq(message.ownerId, ownerId),
+				eq(message.conversationId, conversationId),
+				gt(message.at, since),
+				eq(message.reaction, false),
+				or(eq(message.fromMe, true), sql`${message.text} ~* ${CALL_TAKEN}`)
+			)
+		)
+		.limit(1);
+	if (here) return true;
+	const [sent] = await db
+		.select({ id: outbox.id })
+		.from(outbox)
+		.where(
+			and(
+				eq(outbox.ownerId, ownerId),
+				eq(outbox.conversationId, conversationId),
+				gt(outbox.createdAt, since),
+				inArray(outbox.state, ['scheduled', 'sending', 'sent', 'unknown'])
+			)
+		)
+		.limit(1);
+	if (sent) return true;
+	// Not `answeredElsewhere`: a chat's summary may not yet have the message being asked about.
+	const [elsewhere] = await db
+		.select({ id: conversation.id })
+		.from(conversation)
+		.where(
+			and(
+				eq(conversation.ownerId, ownerId),
+				eq(conversation.id, conversationId),
+				answeredElsewhereSince(sql`${since.toISOString()}::timestamptz`)
+			)
+		);
+	return !!elsewhere;
+}
+
+/** Whether they have written in this chat since `since`. */
+export async function writtenSince(
+	db: Db,
+	ownerId: string,
+	conversationId: string,
+	since: Date
+): Promise<boolean> {
+	const [found] = await db
+		.select({ id: message.id })
+		.from(message)
+		.where(
+			and(
+				eq(message.ownerId, ownerId),
+				eq(message.conversationId, conversationId),
+				gt(message.at, since),
+				eq(message.fromMe, false),
+				eq(message.reaction, false),
+				eq(message.deleted, false)
+			)
+		)
+		.limit(1);
+	return !!found;
+}
+
+/** How many messages have come since your last one here: what a suggested reply answers. */
+export async function sinceYourReply(
+	db: Db,
+	ownerId: string,
+	conversationId: string
+): Promise<number> {
+	const [row] = await db
+		.select({ n: sql<number>`count(*)`.mapWith(Number) })
+		.from(message)
+		.where(
+			and(
+				eq(message.ownerId, ownerId),
+				eq(message.conversationId, conversationId),
+				sql`${message.at} > coalesce((select max(m.at) from message m
+					where m.owner_id = ${ownerId} and m.conversation_id = ${conversationId}
+					and m.from_me and not m.reaction), '-infinity'::timestamptz)`
+			)
+		);
+	return row?.n ?? 0;
 }
 
 /** Which of these conversations have a pending scheduled message. */

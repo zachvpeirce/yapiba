@@ -167,13 +167,15 @@ steps:
 		name: 'AI triage & draft reply (multi-step)',
 		category: 'ai-pipeline',
 		summary:
-			'On message received · Decision model → branch on urgency → Local drafter → Suggested draft',
+			'Unanswered for 5 minutes · Decision model → branch on urgency → Local drafter → Suggested draft',
 		yaml: `# Multi-step conditional pipeline using a Decision Model + Local Drafting Agent.
 # Configure local agents with slugs "reply-decider" and "warm-drafter" in Settings -> Agents.
 name: AI triage and draft for close contacts
 description: Score incoming messages with a decision model, branch on urgency, and prepare a suggested reply.
 on:
   kind: message.received
+  settle: 5m      # draft once they have been quiet this long and you have not replied
+  maxWait: 15m    # but no later than this after their first unanswered message
 when:
   tiers:
     - Inner circle

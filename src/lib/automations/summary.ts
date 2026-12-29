@@ -11,7 +11,7 @@ import {
 function describeTrigger(t: AutomationTrigger): string {
 	switch (t.kind) {
 		case 'message.received':
-			return 'On new message';
+			return t.settle ? `On new message, after ${t.settle} quiet` : 'On new message';
 		case 'message.sent':
 			return 'When you send';
 		case 'conversation.unlinked':

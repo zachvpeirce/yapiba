@@ -9,6 +9,7 @@ import type { Draft } from '../types.ts';
 import type { Db } from './db/index.ts';
 import { draft } from './db/schema.ts';
 import { announce } from './feed.ts';
+import { writtenSince } from './messages.ts';
 
 function toDraft(row: typeof draft.$inferSelect): Draft {
 	return {
@@ -49,7 +50,7 @@ export async function saveDraft(
 		dedupeKey?: string;
 		basedOnMessageAt?: Date;
 	}
-): Promise<{ id: string; added: boolean }> {
+): Promise<{ id: string; added: boolean; why?: string }> {
 	const text = input.text.trim().slice(0, 5000);
 	if (!text) throw new Error('Draft text is empty.');
 
@@ -60,6 +61,20 @@ export async function saveDraft(
 			.from(draft)
 			.where(and(eq(draft.ownerId, ownerId), eq(draft.id, id)));
 		if (existing) return { id, added: false };
+	}
+	// Manual and agent drafts have no rule, and are left alone.
+	if (input.ruleId) {
+		const why = await replaceRuleDraft(
+			db,
+			ownerId,
+			input.ruleId,
+			input.conversationId,
+			input.basedOnMessageAt
+		);
+		if (why) return { id: '', added: false, why };
+	}
+	if (input.dedupeKey) {
+		const id = dedupeId(ownerId, input.dedupeKey);
 		await db.insert(draft).values({
 			ownerId,
 			id,
@@ -108,6 +123,35 @@ export async function setDraftStatus(
 		.returning({ id: draft.id });
 	if (rows.length) announce();
 	return rows.length > 0;
+}
+
+/**
+ * A rule holds one pending draft a chat. Returns why this one should not be saved, or takes the
+ * rule's earlier one away. Which is newer goes by the message each answers, not by which run
+ * finished last.
+ */
+async function replaceRuleDraft(
+	db: Db,
+	ownerId: string,
+	ruleId: string,
+	conversationId: string,
+	basedOn?: Date
+): Promise<string | undefined> {
+	if (basedOn && (await writtenSince(db, ownerId, conversationId, basedOn))) {
+		return 'They have written since';
+	}
+	const theirs = and(
+		eq(draft.ownerId, ownerId),
+		eq(draft.ruleId, ruleId),
+		eq(draft.conversationId, conversationId),
+		eq(draft.status, 'pending')
+	);
+	const waiting = await db.select({ at: draft.basedOnMessageAt }).from(draft).where(theirs);
+	if (basedOn && waiting.some((d) => d.at && d.at > basedOn)) return 'A newer draft is waiting';
+	if (waiting.length) {
+		await db.update(draft).set({ status: 'expired', updatedAt: new Date() }).where(theirs);
+	}
+	return undefined;
 }
 
 /**

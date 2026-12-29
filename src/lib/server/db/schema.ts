@@ -712,6 +712,32 @@ export const automationRun = pgTable(
 );
 
 /**
+ * A `message.received` rule with `settle`, waiting to run for one chat. Kept here so a restart
+ * does not lose it. Ids and times only.
+ */
+export const automationPending = pgTable(
+	'automation_pending',
+	{
+		ownerId: userId('owner_id'),
+		ruleId: text('rule_id').notNull(),
+		conversationId: text('conversation_id').notNull(),
+		/** Their first unanswered message this run will cover, for `maxWait`. */
+		firstAt: at('first_at').notNull(),
+		/** Their newest, which the run is about. */
+		latestAt: at('latest_at').notNull(),
+		message: jsonb('message')
+			.$type<{ id: string; channel: string; hasAttachments: boolean }>()
+			.notNull(),
+		dueAt: at('due_at').notNull(),
+		...stamps()
+	},
+	(t) => [
+		primaryKey({ columns: [t.ownerId, t.ruleId, t.conversationId] }),
+		index('automation_pending_due').on(t.dueAt)
+	]
+);
+
+/**
  * Suggested reply drafts written by automations or local agents.
  * Waiting drafts show in the chat for explicit human review ("Edit in box" or "Dismiss") —
  * never auto-sent. Newer incoming messages or user sends automatically expire pending drafts.

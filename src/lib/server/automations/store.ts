@@ -14,7 +14,12 @@ import {
 import { dayKey } from '../../rules.ts';
 import { tierNames } from '../../tiers.ts';
 import type { Db } from '../db/index.ts';
-import { automationRule, automationRun, type AutomationStepTrace } from '../db/schema.ts';
+import {
+	automationPending,
+	automationRule,
+	automationRun,
+	type AutomationStepTrace
+} from '../db/schema.ts';
 import { loadTiers } from '../tiers.ts';
 
 export const KEEP_RUN_DAYS = 30;
@@ -172,6 +177,9 @@ export async function removeRule(db: Db, ownerId: string, id: string): Promise<b
 	await db
 		.delete(automationRun)
 		.where(and(eq(automationRun.ownerId, ownerId), eq(automationRun.ruleId, id)));
+	await db
+		.delete(automationPending)
+		.where(and(eq(automationPending.ownerId, ownerId), eq(automationPending.ruleId, id)));
 	const rows = await db
 		.delete(automationRule)
 		.where(and(eq(automationRule.ownerId, ownerId), eq(automationRule.id, id)))

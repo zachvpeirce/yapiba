@@ -309,7 +309,7 @@ steps:
 				<div class="space-y-1">
 					<p class="eyebrow">Triggers (on.kind)</p>
 					<ul class="space-y-0.5 font-mono muted">
-						<li>message.received · message.sent</li>
+						<li>message.received (settle, maxWait) · message.sent</li>
 						<li>conversation.unlinked · person.created/updated</li>
 						<li>task.created · task.status_changed · task.snooze_expired</li>
 						<li>contact.quiet · person.birthday_soon</li>
