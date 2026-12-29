@@ -22,6 +22,8 @@ decision models) on your data, within their scopes.
 - **Leader-only & backfill-safe.** Cron schedules (`croner`, the owner's time zone) and live event hooks
   run strictly inside `runAsLeader()` in `src/hooks.server.ts`, stay off in `YAP_SAMPLE` mode, and
   never fire `message.received` on historical Beeper backfill.
+- **Schedules recover.** If the rules cannot be read, such as while the database is shutting down,
+  the load is tried again, from 2 seconds apart up to a minute, until it works.
 
 ## The daily rules
 
