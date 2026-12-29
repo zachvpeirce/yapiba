@@ -27,7 +27,7 @@ These are used unmodified. Their source is where they are published:
 - @better-auth/utils@0.5.2 (MIT)
 - @better-fetch/fetch@1.3.3 (MIT)
 - @drizzle-team/brocli@0.10.2 (Apache-2.0)
-- @electric-sql/pglite@0.6.2 (Apache-2.0)
+- @electric-sql/pglite@0.6.4 (Apache-2.0)
 - @esbuild-kit/core-utils@3.3.2 (MIT)
 - @esbuild-kit/esm-loader@2.6.5 (MIT)
 - @hono/node-server@2.1.12 (MIT)
@@ -36,8 +36,8 @@ These are used unmodified. Their source is where they are published:
 - @jridgewell/resolve-uri@3.1.3 (MIT)
 - @jridgewell/sourcemap-codec@1.6.0 (MIT)
 - @jridgewell/trace-mapping@0.3.31 (MIT)
-- @marcbachmann/cel-js@8.0.0 (MIT)
-- @modelcontextprotocol/sdk@1.32.2 (MIT)
+- @marcbachmann/cel-js@8.0.1 (MIT)
+- @modelcontextprotocol/sdk@1.32.3 (MIT)
 - @noble/ciphers@2.4.0 (MIT)
 - @noble/hashes@2.5.0 (MIT)
 - @oxc-project/types@0.160.0 (MIT)
@@ -45,8 +45,8 @@ These are used unmodified. Their source is where they are published:
 - @rolldown/pluginutils@1.1.1 (MIT)
 - @standard-schema/spec@1.1.0 (MIT)
 - @sveltejs/acorn-typescript@1.0.13 (MIT)
-- @sveltejs/adapter-node@6.0.7 (MIT)
-- @sveltejs/adapter-server@0.2.0 (MIT)
+- @sveltejs/adapter-node@6.0.8 (MIT)
+- @sveltejs/adapter-server@0.2.1 (MIT)
 - @sveltejs/kit@3.5.1 (MIT)
 - @sveltejs/vite-plugin-svelte@7.3.3 (MIT)
 - @types/chai@5.2.3 (MIT)
@@ -303,7 +303,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @electric-sql/pglite@0.6.2
+### @electric-sql/pglite@0.6.4
 
 ````text
 Apache License
@@ -584,7 +584,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @marcbachmann/cel-js@8.0.0
+### @marcbachmann/cel-js@8.0.1
 
 ````text
 MIT License
@@ -610,7 +610,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @modelcontextprotocol/sdk@1.32.2
+### @modelcontextprotocol/sdk@1.32.3
 
 ````text
 MIT License
@@ -795,7 +795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @sveltejs/adapter-node@6.0.7, @sveltejs/adapter-server@0.2.0, @sveltejs/kit@3.5.1
+### @sveltejs/adapter-node@6.0.8, @sveltejs/adapter-server@0.2.1, @sveltejs/kit@3.5.1
 
 ````text
 Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors)
