@@ -55,6 +55,8 @@ export type Health = {
 	}[];
 	accounts?: HealthAccount[];
 	lastReadAt?: Date;
+	/** Whether changes are heard as they happen. */
+	feed?: { state: 'off' | 'connecting' | 'listening' | 'trouble'; reason?: string };
 };
 
 /** How Beeper and each channel are doing, asked fresh. */

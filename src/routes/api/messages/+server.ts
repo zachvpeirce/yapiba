@@ -2,7 +2,7 @@ import { dev } from '$app/env';
 import { error, json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { can } from '#lib/server/access.ts';
-import { readerFor, readSoon } from '#lib/server/beeper/connection.ts';
+import { feedState, readerFor, readSoon } from '#lib/server/beeper/connection.ts';
 import { health } from '#lib/server/beeper/health.ts';
 import { addContact, answerLink, linkedTo, unlink } from '#lib/server/beeper/link.ts';
 import { getDb } from '#lib/server/db/index.ts';
@@ -315,7 +315,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	if (asked.want === 'channels') return json({ channels: await channelStates(db, user.id) });
 	if (asked.want === 'health') {
 		const reader = await readerFor(db, user.id).catch(() => undefined);
-		return json(await health(db, user.id, reader));
+		return json({ ...(await health(db, user.id, reader)), feed: feedState() });
 	}
 	if (asked.want === 'channel') {
 		await setChannel(db, user.id, asked.channel, asked.on);

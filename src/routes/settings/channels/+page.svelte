@@ -133,6 +133,31 @@
 
 	<SectionCard title="Message source" headingLevel="h3">
 		<MessageSource {health} onSwitch={look} />
+		{#if health?.feed && health.feed.state !== 'off'}
+			<p class="mt-2.5 flex items-start gap-1.5 text-xs" role="status">
+				<span
+					aria-hidden="true"
+					class={[
+						'mt-1.5 size-1.5 shrink-0 rounded-full',
+						health.feed.state === 'listening'
+							? 'bg-emerald-500'
+							: health.feed.state === 'trouble'
+								? 'bg-amber-500'
+								: 'bg-slate-400 motion-safe:animate-pulse'
+					]}
+				></span>
+				<span class="muted">
+					{#if health.feed.state === 'listening'}
+						Live updates on. New messages show as they arrive.
+					{:else if health.feed.state === 'trouble'}
+						Live updates are not working, so messages are checked every 3 minutes.
+						{health.feed.reason}
+					{:else}
+						Connecting live updates…
+					{/if}
+				</span>
+			</p>
+		{/if}
 	</SectionCard>
 
 	{#if source === 'matrix'}

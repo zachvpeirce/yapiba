@@ -20,6 +20,9 @@ const GATHER = 400;
 const TOO_MANY = 25;
 /** A run this recent already covers what happened before listening started. */
 const COVERED = 10_000;
+/** How soon a start that failed is tried again, doubling up to this. */
+const START_AGAIN = 2000;
+const START_LONGEST = 60_000;
 
 /** True when a source of messages is connected, and not in practice mode. */
 export async function isConfiguredFor(db: Db, ownerId: string): Promise<boolean> {
@@ -124,6 +127,13 @@ async function runChats(db: Db, dev: boolean, chatIds: string[], known: Known) {
 	}
 }
 
+/** Whether changes are heard as they happen, in our own words. */
+export type FeedState = {
+	state: 'off' | 'connecting' | 'listening' | 'trouble';
+	/** Why it is not listening, where known. Never anything Beeper said. */
+	reason?: string;
+};
+
 type IngestArgs = {
 	db: () => Promise<Db>;
 	dev: boolean;
@@ -133,9 +143,11 @@ type IngestArgs = {
 
 // Kept on globalThis so a dev-server reload does not start a second timer.
 const held = globalThis as {
-	yapBeeper?: { stop(): void; soon(): void };
+	yapBeeper?: { stop(): void; soon(): void; feed(): FeedState };
 	yapBeeperLeader?: IngestArgs;
 };
+
+export const feedState = (): FeedState => held.yapBeeper?.feed() ?? { state: 'off' };
 
 /** After a send, so the message is read back in seconds even if no event arrives. */
 export const readSoon = () => held.yapBeeper?.soon();
@@ -158,7 +170,7 @@ export const refreshIngest = () => {
 export function startIngest(
 	db: () => Promise<Db>,
 	dev: boolean,
-	{ firstAfter = 5000, gather = GATHER } = {}
+	{ firstAfter = 5000, gather = GATHER, retryFirst = START_AGAIN } = {}
 ) {
 	stopIngest();
 	if (process.env.YAP_SAMPLE) return;
@@ -174,6 +186,10 @@ export function startIngest(
 	let gathering: ReturnType<typeof setTimeout> | undefined;
 	let afterSend: ReturnType<typeof setTimeout> | undefined;
 	let live: Live | undefined;
+	let feed: FeedState = { state: 'off' };
+	let starting = false;
+	let startAgain: ReturnType<typeof setTimeout> | undefined;
+	let startWait = retryFirst;
 
 	/** Reads what Beeper reported. Also called in the middle of a long full run. */
 	async function readChanged(store: Db) {
@@ -195,6 +211,8 @@ export function startIngest(
 		busy = true;
 		try {
 			const store = await db();
+			// Connected or signed in since the app started: listen from here on.
+			if (!live && !startAgain) void boot();
 			while (!stopped && (wantAll || changed.size)) {
 				if (!wantAll) {
 					await readChanged(store);
@@ -225,6 +243,9 @@ export function startIngest(
 	function begin(reader: MessageReader) {
 		if (stopped) return;
 		const source = reader.id === 'beeper' ? 'Beeper' : 'Matrix';
+		/** Said once for each reason, not at every try. */
+		let said: string | undefined;
+		feed = { state: 'connecting' };
 		live = reader.live({
 			changed(chatId) {
 				changed.add(chatId);
@@ -235,27 +256,46 @@ export function startIngest(
 				}, gather).unref();
 			},
 			connected() {
+				said = undefined;
+				feed = { state: 'listening' };
 				console.log(`Messages: ${source} will say when something changes.`);
 				// The first run is already on its way: connecting at start must not bring it forward.
 				if (ranAllAt && Date.now() - ranAllAt > COVERED) all();
 			},
 			disconnected() {
+				feed = { state: 'connecting' };
 				console.log(`Messages: ${source} stopped saying what changes. Checking on a timer.`);
+			},
+			failed(reason) {
+				feed = { state: 'trouble', reason };
+				if (reason !== said)
+					console.error(`Messages: cannot hear changes from ${source}. ${reason}`);
+				said = reason;
 			}
 		});
-		nextAll = setTimeout(all, firstAfter).unref();
 	}
 
+	/** Starts listening. A failure, such as a database going down, is tried again. */
 	async function boot() {
+		if (starting || live || stopped) return;
+		starting = true;
+		clearTimeout(startAgain);
+		startAgain = undefined;
 		try {
 			const store = await db();
 			if (stopped) return;
 			// Before the first sign-in there is no owner, and only a token from the settings applies.
 			const reader = await readerFor(store, (await ownerOf(store, dev)) ?? '');
-			if (!reader || stopped) return;
-			begin(reader);
+			if (reader && !stopped) begin(reader);
 		} catch (error) {
-			console.error('Messages start:', error instanceof Error ? error.name : 'error');
+			const name = error instanceof Error ? error.name : 'error';
+			feed = { state: 'trouble', reason: 'Listening could not be started.' };
+			console.error('Messages start:', name, 'Trying again.');
+			if (stopped) return;
+			startAgain = setTimeout(boot, startWait).unref();
+			startWait = Math.min(startWait * 2, START_LONGEST);
+		} finally {
+			starting = false;
 		}
 	}
 
@@ -266,11 +306,14 @@ export function startIngest(
 		},
 		stop() {
 			stopped = true;
-			for (const timer of [nextAll, gathering, afterSend]) clearTimeout(timer);
+			for (const timer of [nextAll, gathering, afterSend, startAgain]) clearTimeout(timer);
 			live?.close();
 			live = undefined;
-		}
+		},
+		feed: () => feed
 	};
 
+	// The timed read starts whether or not listening does.
+	nextAll = setTimeout(all, firstAfter).unref();
 	void boot();
 }

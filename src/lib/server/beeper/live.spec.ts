@@ -103,6 +103,33 @@ it('never listens with a token Beeper refuses', async () => {
 	stop();
 });
 
+it('says why it cannot listen, without the token, and listens once it can', async () => {
+	const data = pretendWith('15555550207');
+	const first = await serving(data);
+	const { port } = first;
+	first.stop();
+	const reasons: string[] = [];
+	let connections = 0;
+	const live = listen(
+		'made-up-token',
+		{
+			changed: () => {},
+			connected: () => connections++,
+			failed: (reason) => reasons.push(reason)
+		},
+		{ port, firstWait: 10 }
+	);
+	await vi.waitFor(() => expect(reasons.length).toBeGreaterThan(1));
+	expect(reasons.join(' ')).not.toContain('made-up-token');
+
+	const server = standin(data).serve(port, 'made-up-token');
+	await once(server, 'listening');
+	await vi.waitFor(() => expect(connections).toBe(1), { timeout: 3000 });
+	live.close();
+	server.closeAllConnections();
+	server.close();
+});
+
 it('reads one chat without going through all of them', async () => {
 	const data = pretendWith('15555550203');
 	const beeper = standin(data);
@@ -177,5 +204,22 @@ it('stores a message as soon as Beeper reports it, and tells open screens', asyn
 	// Only that chat: no chat list, and the two events made one read.
 	expect(beeper.asked).toEqual([`chat ${chatId}`, `messages ${chatId} `]);
 	unwatch();
+	stop();
+});
+
+it('keeps trying to listen when the database is not there at start', async () => {
+	const { beeper, port, stop } = await serving(pretendWith('15555550206'));
+	vi.stubEnv('OIDC_ISSUER', '');
+	vi.stubEnv('YAP_SAMPLE', '');
+	vi.stubEnv('BEEPER_TOKEN', 'made-up-token');
+	vi.stubEnv('BEEPER_PORT', String(port));
+	let asked = 0;
+	const shuttingDown = async () => {
+		if (asked++ < 2) throw new Error('the database system is shutting down');
+		return db;
+	};
+
+	startIngest(shuttingDown, true, { firstAfter: 60_000, gather: 10, retryFirst: 10 });
+	await vi.waitFor(() => expect(beeper.asked).toContain('subscribe'), { timeout: 3000 });
 	stop();
 });
