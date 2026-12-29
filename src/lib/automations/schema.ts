@@ -34,9 +34,26 @@ const slug = z
 const celExpr = z.string().trim().min(1).max(1000);
 const cronString = z.string().trim().min(5).max(120);
 
+const UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000 } as const;
+const DAY = 24 * UNIT_MS.h;
+/** `90s`, `5m` or `1h`, in milliseconds. */
+export const durationMs = (text: string) =>
+	Number(text.slice(0, -1)) * UNIT_MS[text.slice(-1) as keyof typeof UNIT_MS];
+const duration = z
+	.string()
+	.trim()
+	.regex(/^[1-9]\d{0,4}[smh]$/, 'Write a time like 90s, 5m or 1h')
+	.refine((t) => !(durationMs(t) > DAY), 'At most 24h');
+
 export const triggerSchema = z.discriminatedUnion('kind', [
 	// Event-driven triggers (fired asynchronously by server lifecycle hooks; backfill excluded).
-	z.object({ kind: z.literal('message.received') }),
+	z.object({
+		kind: z.literal('message.received'),
+		/** Waits until their newest message is this old, and runs once for the chat. */
+		settle: duration.optional(),
+		/** With `settle`: run this long after their first unanswered message at the latest. */
+		maxWait: duration.optional()
+	}),
 	z.object({ kind: z.literal('message.sent') }),
 	z.object({ kind: z.literal('conversation.unlinked') }),
 	z.object({ kind: z.literal('person.created') }),
@@ -356,6 +373,14 @@ export const automationConfigSchema = z
 	.superRefine((cfg, ctx) => {
 		const triggers = Array.isArray(cfg.on) ? cfg.on : [cfg.on];
 		for (const t of triggers) {
+			if (t.kind === 'message.received' && t.maxWait) {
+				const message = !t.settle
+					? 'maxWait needs settle'
+					: durationMs(t.maxWait) < durationMs(t.settle)
+						? 'maxWait cannot be shorter than settle'
+						: undefined;
+				if (message) ctx.addIssue({ code: 'custom', path: ['on', 'maxWait'], message });
+			}
 			if (t.kind === 'contact.quiet' && !t.byTier && !t.useTierDefault && !t.days) {
 				ctx.addIssue({
 					code: 'custom',
@@ -440,6 +465,21 @@ export const isScheduledTrigger = (trigger: AutomationTrigger): boolean =>
 	trigger.kind === 'conversation.active' ||
 	trigger.kind === 'person.birthday_soon' ||
 	trigger.kind === 'task.expired';
+
+/** How long a `message.received` rule waits, or undefined where it runs at once. */
+export function settleOf(
+	config: AutomationConfig
+): { settle: number; maxWait?: number } | undefined {
+	for (const t of triggersOf(config)) {
+		if (t.kind === 'message.received' && t.settle) {
+			return {
+				settle: durationMs(t.settle),
+				...(t.maxWait && { maxWait: durationMs(t.maxWait) })
+			};
+		}
+	}
+	return undefined;
+}
 
 /** Cron pattern for a scheduled trigger, or undefined for event-driven triggers. */
 export const cronOfTrigger = (trigger: AutomationTrigger): string | undefined =>

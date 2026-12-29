@@ -12,6 +12,8 @@ export type LiveHandlers = {
 	/** Listening has started: anything could have happened while it was not. */
 	connected(): void;
 	disconnected?(): void;
+	/** A try to listen did not work. `reason` is in our own words and holds no token. */
+	failed?(reason: string): void;
 };
 
 export type Live = { close(): void };
@@ -42,29 +44,47 @@ export function listen(
 	async function connect() {
 		const allowed = await reach(address);
 		if (closed) return;
-		if (allowed !== 'ok') return again();
-		const here = new Socket(url, {
-			headers: { Authorization: `Bearer ${token}` }
-		});
+		if (allowed !== 'ok') {
+			handlers.failed?.(
+				allowed === 'refused'
+					? 'The address is not on this computer or a private network.'
+					: 'The name in the address could not be looked up.'
+			);
+			return again();
+		}
+		let here: WebSocket;
+		try {
+			here = new Socket(url, { headers: { Authorization: `Bearer ${token}` } });
+		} catch {
+			handlers.failed?.('The connection could not be opened.');
+			return again();
+		}
 		socket = here;
 		let listening = false;
 		let gone = false;
-		const patience = setTimeout(drop, ANSWER_WITHIN);
+		const patience = setTimeout(
+			() => drop(`No answer within ${ANSWER_WITHIN / 1000} seconds.`),
+			ANSWER_WITHIN
+		);
 		patience.unref?.();
 
 		/** Once for each connection: a failed one may report an error, a close, or both. */
-		function drop() {
+		function drop(reason: string) {
 			if (gone) return;
 			gone = true;
 			clearTimeout(patience);
 			here.close();
 			if (closed) return;
 			if (listening) handlers.disconnected?.();
+			else handlers.failed?.(reason);
 			again();
 		}
 
-		here.addEventListener('close', drop);
-		here.addEventListener('error', drop);
+		// Only the close code is passed on: an error's own text could quote the request.
+		here.addEventListener('close', ({ code }) => drop(`The connection closed (code ${code}).`));
+		here.addEventListener('error', () =>
+			drop('The connection was not accepted. Check that Beeper is running and the token works.')
+		);
 		here.addEventListener('message', ({ data }) => {
 			if (gone || closed) return;
 			let event: { type?: unknown; chatID?: unknown };
@@ -81,7 +101,7 @@ export function listen(
 				wait = firstWait;
 				handlers.connected();
 			} else if (event.type === 'error') {
-				drop();
+				drop('Beeper answered with an error.');
 			} else if (WORTH_READING.includes(event.type as string) && typeof event.chatID === 'string') {
 				handlers.changed(event.chatID);
 			}

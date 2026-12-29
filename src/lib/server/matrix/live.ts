@@ -2,7 +2,7 @@
  * Hears which chat changed, by waiting on `/sync`. Only says what to read: nothing in an
  * answer is kept.
  */
-import type { Live, LiveHandlers } from '../backend/index.ts';
+import { BackendError, type Live, type LiveHandlers } from '../backend/index.ts';
 import type { MatrixApi } from './api.ts';
 import { unrepeated, type Sync } from './reader.ts';
 
@@ -59,9 +59,15 @@ export function listen(
 					}
 				}
 				since = sync.next_batch;
-			} catch {
+			} catch (error) {
 				if (closed.signal.aborted) return;
 				if (heard) handlers.disconnected?.();
+				else {
+					// Our own errors are in our own words. Anything else is only named.
+					handlers.failed?.(
+						error instanceof BackendError ? error.message : 'The server did not answer.'
+					);
+				}
 				// What arrives meanwhile is still after `since`, so nothing is missed.
 				heard = false;
 				await pause();

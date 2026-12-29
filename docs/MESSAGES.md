@@ -207,6 +207,9 @@ for an answered one, still shows the mark.
   full run reads reported chats along the way.
 - The 3-minute run stays, to fill gaps. Reconnecting also starts one. The wait before trying
   again doubles, up to a minute.
+- A failed try says why in the log, once for each reason, and Settings → Channels shows whether
+  changes are being heard. If the database is not there when the app starts, listening is tried
+  again; the timed read starts either way.
 - Open screens are told over server-sent events (`/api/messages/live`), which carries no
   data. Only a visible tab listens. The 60-second look stays too.
 - Still left to the full run: older history, the WhatsApp contact list, a newly added account,

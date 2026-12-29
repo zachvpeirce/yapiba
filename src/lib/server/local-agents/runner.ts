@@ -18,7 +18,7 @@ import { render as renderModelState } from '../classify/systemone.ts';
 import type { Db } from '../db/index.ts';
 import type { DecisionQuestionDef, LocalAgentOutputField } from '../db/schema.ts';
 import { NOTICE, outsiderName, untrusted } from '../mcp/untrusted.ts';
-import { chat as loadChat } from '../messages.ts';
+import { chat as loadChat, sinceYourReply } from '../messages.ts';
 import { load as loadRecords } from '../records.ts';
 import { loadTiers } from '../tiers.ts';
 import { askDecisionModel, DECISION_PRESETS, type DecisionPreset } from './decision.ts';
@@ -68,6 +68,8 @@ export type LocalAgentRunResult = {
 	rawText?: string;
 	usage?: { promptTokens?: number; completionTokens?: number };
 };
+
+const UNANSWERED_MOST = 100;
 
 /** Builds a Zod object schema from a Local Agent's declared output fields. */
 function buildOutputZod(
@@ -125,7 +127,14 @@ export async function buildAugmentedBundle(
 			const page = await loadChat(db, ownerId, {
 				conversation: target.conversationId,
 				person: target.conversationId ? undefined : target.personId,
-				limit: Math.max(1, cfg.messagesLimit)
+				// Everything since your last reply, however many that is, up to a sensible size.
+				limit: Math.max(
+					1,
+					cfg.messagesLimit,
+					target.conversationId
+						? Math.min(UNANSWERED_MOST, await sinceYourReply(db, ownerId, target.conversationId))
+						: 0
+				)
 			});
 			const conv =
 				(target.conversationId

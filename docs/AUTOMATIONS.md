@@ -22,6 +22,8 @@ decision models) on your data, within their scopes.
 - **Leader-only & backfill-safe.** Cron schedules (`croner`, the owner's time zone) and live event hooks
   run strictly inside `runAsLeader()` in `src/hooks.server.ts`, stay off in `YAP_SAMPLE` mode, and
   never fire `message.received` on historical Beeper backfill.
+- **Schedules recover.** If the rules cannot be read, such as while the database is shutting down,
+  the load is tried again, from 2 seconds apart up to a minute, until it works.
 
 ## The daily rules
 
@@ -37,6 +39,35 @@ Kept as YAML you paste into your own rules, not built into the app. They are in 
 The gate and the writer are paired: the decision model is cheap and errs towards yes (stops only
 when both answers are under 0.35), and the LLM decides. Commitment tasks are type `own`, because
 sending to someone closes their reply, follow-up and reach-out tasks.
+
+## Waiting for a chat to settle
+
+A `message.received` rule runs as each message arrives. Give it `settle` and it waits instead:
+
+```yaml
+on:
+  kind: message.received
+  settle: 5m # their newest message must be this old
+  maxWait: 15m # and at the latest this long after their first unanswered one
+```
+
+- One run waits per rule and chat, about the newest message. Agents are given every message since
+  your last reply (up to 100), whatever their message limit.
+- Replying cancels it: a message or connected call in that chat, a send from Yapiba, or writing to
+  the same contact on another one-to-one chat. A reaction does not. It is checked again when the
+  run is due and before a draft is saved or a message sent.
+- Times are `s`, `m` or `h`, up to 24h. Without `maxWait` it waits for as long as they keep
+  writing. A run can be up to 10 seconds late.
+- Waiting runs are stored (`automation_pending`), so a restart keeps them. A rule that sends is
+  taken off the list before it runs, so a crash never sends twice.
+- Every step waits, task and flag steps too. Keep what must be instant, such as "Priority people",
+  in a rule without `settle`.
+
+## Suggested drafts
+
+A chat holds one pending draft from each rule: a newer one replaces it, going by the message each
+answers. A rule's draft is not saved if they have written since that message. Drafts you or an MCP
+agent wrote are left alone.
 
 ## Sweeps
 
@@ -88,7 +119,7 @@ sending to someone closes their reply, follow-up and reach-out tasks.
   agent definitions), `decision.ts` (`/v1/systemone` + chat fallback), `runner.ts` (scoped context
   augmentation & execution).
 - `src/lib/server/automations/`: `store.ts` (rules & 30-day run traces), `executor.ts` (multi-step
-  evaluator & dry-run), `events.ts` (async event queue), `scheduler.ts` (`croner` + snooze expiry).
+  evaluator & dry-run), `events.ts` (async event queue), `pending.ts` (runs waiting for a chat to settle), `scheduler.ts` (`croner` + snooze expiry).
 - `src/lib/server/drafts.ts`: persisted suggested reply drafts (auto-expired on newer incoming
   messages or user sends).
 - Screens: `/settings/rules` (YAML editor, dry-run Test, Runs trace, Starter rules) and

@@ -13,17 +13,29 @@ import { isClosed } from '../../rules.ts';
 import type { Db } from '../db/index.ts';
 import { automationRule, task as taskTable } from '../db/schema.ts';
 import { load as loadRecords, onRecordSaved } from '../records.ts';
-import { drainAutomationEvents, emitAutomationEvent } from './events.ts';
+import { drainAutomationEvents, emitAutomationEvent, runPendingSoon } from './events.ts';
 import { executeRuleSweep } from './executor.ts';
 
 type SchedulerState = {
 	db: () => Promise<Db>;
 	jobs: Cron[];
 	snoozeTimer?: ReturnType<typeof setInterval>;
+	pendingTimer?: ReturnType<typeof setInterval>;
 	unsubscribeRecords?: () => void;
 	seenSnoozeExpired: Set<string>;
 	stopped: boolean;
+	/** Counts the loads, so only the latest one builds jobs. */
+	loads: number;
+	loadAgain?: ReturnType<typeof setTimeout>;
+	retryFirst: number;
+	retryWait: number;
 };
+
+/** How often waiting runs are looked for: what `settle` can be out by. */
+const PENDING_EVERY = 10_000;
+/** How soon a load that failed is tried again, doubling up to this. */
+const LOAD_AGAIN = 2000;
+const LOAD_LONGEST = 60_000;
 
 const held = globalThis as { yapAutomationScheduler?: SchedulerState };
 
@@ -56,17 +68,38 @@ function stopJobs(state: SchedulerState) {
 	state.jobs = [];
 }
 
-/** Rebuilds all active `croner` jobs from enabled rules in the database. */
+/**
+ * Rebuilds all active `croner` jobs from enabled rules in the database. A load that fails, such as
+ * with the database going down, is tried again.
+ */
 export async function reloadAutomationSchedule(): Promise<void> {
 	const state = held.yapAutomationScheduler;
 	if (!state || state.stopped || process.env.YAP_SAMPLE) return;
 
+	const load = ++state.loads;
+	clearTimeout(state.loadAgain);
 	stopJobs(state);
+	let rows: (typeof automationRule.$inferSelect)[];
 	try {
 		const db = await state.db();
-		const rows = await db.select().from(automationRule).where(eq(automationRule.enabled, true));
+		rows = await db.select().from(automationRule).where(eq(automationRule.enabled, true));
+	} catch (err) {
+		if (state.stopped || load !== state.loads) return;
+		console.error(
+			'Automation schedule load:',
+			err instanceof Error ? err.name : 'error',
+			'Trying again.'
+		);
+		state.loadAgain = setTimeout(reloadAutomationSchedule, state.retryWait).unref();
+		state.retryWait = Math.min(state.retryWait * 2, LOAD_LONGEST);
+		return;
+	}
+	// Stopped or asked again while reading: jobs from this read would be stale or doubled.
+	if (state.stopped || load !== state.loads) return;
+	state.retryWait = state.retryFirst;
 
-		for (const row of rows) {
+	for (const row of rows) {
+		try {
 			const parsed = parseAutomationYaml(row.yaml);
 			if (!parsed.ok) continue;
 			const config = parsed.config;
@@ -90,13 +123,13 @@ export async function reloadAutomationSchedule(): Promise<void> {
 				);
 				state.jobs.push(job);
 			}
+		} catch (err) {
+			console.error('Automation schedule rule:', err instanceof Error ? err.name : 'error');
 		}
-	} catch (err) {
-		console.error('Automation schedule load:', err instanceof Error ? err.name : 'error');
 	}
 }
 
-export function startAutomations(db: () => Promise<Db>): void {
+export function startAutomations(db: () => Promise<Db>, { retryFirst = LOAD_AGAIN } = {}): void {
 	void stopAutomations();
 	if (process.env.YAP_SAMPLE) return;
 
@@ -104,7 +137,10 @@ export function startAutomations(db: () => Promise<Db>): void {
 		db,
 		jobs: [],
 		seenSnoozeExpired: new Set(),
-		stopped: false
+		stopped: false,
+		loads: 0,
+		retryFirst,
+		retryWait: retryFirst
 	};
 	held.yapAutomationScheduler = state;
 
@@ -148,6 +184,16 @@ export function startAutomations(db: () => Promise<Db>): void {
 		}
 	}, 60_000);
 	state.snoozeTimer.unref();
+	// What was waiting before a restart is in the database, so this picks it up too.
+	state.pendingTimer = setInterval(async () => {
+		if (state.stopped) return;
+		try {
+			runPendingSoon(await db());
+		} catch {
+			// Quiet retry on the next tick.
+		}
+	}, PENDING_EVERY);
+	state.pendingTimer.unref();
 }
 
 export async function stopAutomations(): Promise<void> {
@@ -155,8 +201,10 @@ export async function stopAutomations(): Promise<void> {
 	if (!state) return;
 	state.stopped = true;
 	stopJobs(state);
+	clearTimeout(state.loadAgain);
 	state.unsubscribeRecords?.();
 	if (state.snoozeTimer) clearInterval(state.snoozeTimer);
+	if (state.pendingTimer) clearInterval(state.pendingTimer);
 	held.yapAutomationScheduler = undefined;
 	await drainAutomationEvents();
 }

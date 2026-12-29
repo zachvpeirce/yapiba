@@ -112,6 +112,8 @@ export type LiveHandlers = {
 	/** Listening has started: anything could have happened while it was not. */
 	connected(): void;
 	disconnected?(): void;
+	/** A try to listen did not work. `reason` is in our own words and holds no token. */
+	failed?(reason: string): void;
 };
 
 export type Live = { close(): void };

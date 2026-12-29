@@ -12,6 +12,7 @@ import { outgoing } from '../outbox.ts';
 import { ensureUser, load, save } from '../records.ts';
 import { dispatchAutomationEventNow } from './events.ts';
 import { executeRuleSweep } from './executor.ts';
+import { runDuePending } from './pending.ts';
 import { createRule, listRuns } from './store.ts';
 
 const OWNER = { id: 'owner-1', name: 'Owner', email: 'owner@example.com' };
@@ -190,8 +191,11 @@ describe('automation executor', () => {
 		};
 
 		await dispatchAutomationEventNow(db, ev, mockFetch);
+		// The blueprint waits for the chat to settle; this message is long past that.
+		await runDuePending(db, { fetchImpl: mockFetch });
 		// Re-dispatching the exact same message must deduplicate task & draft.
 		await dispatchAutomationEventNow(db, ev, mockFetch);
+		await runDuePending(db, { fetchImpl: mockFetch });
 
 		const { tasks } = await load(db, OWNER.id);
 		expect(tasks).toHaveLength(1);

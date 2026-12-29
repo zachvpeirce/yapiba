@@ -16,6 +16,7 @@ import {
 	EARLIER_TIER_DAYS,
 	MAX_STEPS_PER_RUN,
 	renderTemplate,
+	settleOf,
 	triggersOf,
 	type AutomationConfig,
 	type AutomationStep,
@@ -42,7 +43,12 @@ import { syncSoon } from '../google/connection.ts';
 import { runLocalAgent } from '../local-agents/runner.ts';
 import { getLocalAgentBySlugOrId } from '../local-agents/store.ts';
 import { notifyPriority } from '../push.ts';
-import { chat as loadChat, inbox, lastContact as loadLastContact } from '../messages.ts';
+import {
+	chat as loadChat,
+	inbox,
+	lastContact as loadLastContact,
+	repliedSince
+} from '../messages.ts';
 import {
 	ensureAutomatedRecipientAllowed,
 	reactTo,
@@ -423,6 +429,15 @@ async function runStepsForTarget(
 	const previews: string[] = [];
 	let executedCount = 0;
 	let stopped = false;
+	let wrote = false;
+
+	/** A rule that waited must not answer, or draft an answer, once you have. */
+	const answered = async () =>
+		triggerKind === 'message.received' &&
+		!!target.conversation &&
+		!!target.message &&
+		(await repliedSince(db, ownerId, target.conversation.id, target.message.at));
+	const waited = !!settleOf(config);
 
 	const today = dayKey(opts.now);
 	const makeContext = (): Record<string, unknown> => ({
@@ -958,7 +973,9 @@ async function runStepsForTarget(
 				const dedupeKey = computeDedupeKey(ruleId, config, step.dedupeKey, target, ctx, opts.now);
 				const preview = `Save suggested draft on ${target.conversation.channel} (${text.length} chars)`;
 				previews.push(preview);
-				if (!opts.dryRun && text) {
+				let held: string | undefined;
+				if (!opts.dryRun && text && (await answered())) held = 'You have replied';
+				else if (!opts.dryRun && text) {
 					const res = await saveDraft(db, ownerId, {
 						conversationId: target.conversation.id,
 						personId: target.person?.id,
@@ -970,14 +987,15 @@ async function runStepsForTarget(
 						basedOnMessageAt: target.message?.at ?? target.conversation.theirAt
 					});
 					if (step.id) stepsState[step.id] = res;
+					held = res.why;
 				}
 				trace.push({
 					index: stepIndex,
 					id: step.id,
 					action: 'draft.save',
-					status: text ? 'ok' : 'skipped',
+					status: text && !held ? 'ok' : 'skipped',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary: preview
+					summary: held ?? preview
 				});
 				continue;
 			}
@@ -1323,6 +1341,18 @@ async function runStepsForTarget(
 			}
 
 			if (step.action === 'message.send') {
+				if (!opts.dryRun && waited && !wrote && (await answered())) {
+					trace.push({
+						index: stepIndex,
+						id: step.id,
+						action: 'message.send',
+						status: 'skipped',
+						durationMs: Math.round(performance.now() - stepStart),
+						summary: 'You have replied'
+					});
+					continue;
+				}
+				wrote = true;
 				const explicitConv = step.conversationId
 					? renderTemplate(step.conversationId, ctx).trim()
 					: undefined;
@@ -1407,6 +1437,18 @@ async function runStepsForTarget(
 			}
 
 			if (step.action === 'message.schedule') {
+				if (!opts.dryRun && waited && !wrote && (await answered())) {
+					trace.push({
+						index: stepIndex,
+						id: step.id,
+						action: 'message.schedule',
+						status: 'skipped',
+						durationMs: Math.round(performance.now() - stepStart),
+						summary: 'You have replied'
+					});
+					continue;
+				}
+				wrote = true;
 				const explicitConv = step.conversationId
 					? renderTemplate(step.conversationId, ctx).trim()
 					: undefined;
