@@ -17,14 +17,14 @@ These are used unmodified. Their source is where they are published:
 
 ## Packages
 
-- @better-auth/core@1.7.30 (MIT)
-- @better-auth/drizzle-adapter@1.7.30 (MIT)
-- @better-auth/kysely-adapter@1.7.30 (MIT)
-- @better-auth/memory-adapter@1.7.30 (MIT)
-- @better-auth/mongo-adapter@1.7.30 (MIT)
-- @better-auth/prisma-adapter@1.7.30 (MIT)
-- @better-auth/telemetry@1.7.30 (MIT)
-- @better-auth/utils@0.5.2 (MIT)
+- @better-auth/core@1.7.32 (MIT)
+- @better-auth/drizzle-adapter@1.7.32 (MIT)
+- @better-auth/kysely-adapter@1.7.32 (MIT)
+- @better-auth/memory-adapter@1.7.32 (MIT)
+- @better-auth/mongo-adapter@1.7.32 (MIT)
+- @better-auth/prisma-adapter@1.7.32 (MIT)
+- @better-auth/telemetry@1.7.32 (MIT)
+- @better-auth/utils@0.5.3 (MIT)
 - @better-fetch/fetch@1.3.3 (MIT)
 - @drizzle-team/brocli@0.10.2 (Apache-2.0)
 - @electric-sql/pglite@0.6.4 (Apache-2.0)
@@ -39,7 +39,7 @@ These are used unmodified. Their source is where they are published:
 - @marcbachmann/cel-js@8.0.1 (MIT)
 - @modelcontextprotocol/sdk@1.32.3 (MIT)
 - @noble/ciphers@2.4.0 (MIT)
-- @noble/hashes@2.5.0 (MIT)
+- @noble/hashes@2.5.1 (MIT)
 - @oxc-project/types@0.160.0 (MIT)
 - @polka/url@1.0.0-next.29 (MIT)
 - @rolldown/pluginutils@1.1.1 (MIT)
@@ -63,7 +63,7 @@ These are used unmodified. Their source is where they are published:
 - asn1.js@5.4.1 (MIT)
 - assertion-error@2.0.1 (MIT)
 - axobject-query@4.1.0 (Apache-2.0)
-- better-auth@1.7.30 (MIT)
+- better-auth@1.7.32 (MIT)
 - better-call@1.4.6 (MIT)
 - bn.js@4.12.5 (MIT)
 - body-parser@2.4.0 (MIT)
@@ -226,7 +226,7 @@ These are used unmodified. Their source is where they are published:
 
 ## Licence texts
 
-### @better-auth/core@1.7.30, @better-auth/drizzle-adapter@1.7.30, @better-auth/kysely-adapter@1.7.30, @better-auth/memory-adapter@1.7.30, @better-auth/mongo-adapter@1.7.30, @better-auth/prisma-adapter@1.7.30, @better-auth/telemetry@1.7.30, better-auth@1.7.30
+### @better-auth/core@1.7.32, @better-auth/drizzle-adapter@1.7.32, @better-auth/kysely-adapter@1.7.32, @better-auth/memory-adapter@1.7.32, @better-auth/mongo-adapter@1.7.32, @better-auth/prisma-adapter@1.7.32, @better-auth/telemetry@1.7.32, better-auth@1.7.32
 
 ````text
 The MIT License (MIT)
@@ -251,7 +251,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ````
 
-### @better-auth/utils@0.5.2
+### @better-auth/utils@0.5.3
 
 ````text
 MIT License
@@ -663,7 +663,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### @noble/hashes@2.5.0
+### @noble/hashes@2.5.1
 
 ````text
 The MIT License (MIT)
