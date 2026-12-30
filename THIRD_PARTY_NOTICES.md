@@ -40,15 +40,15 @@ These are used unmodified. Their source is where they are published:
 - @modelcontextprotocol/sdk@1.32.3 (MIT)
 - @noble/ciphers@2.4.0 (MIT)
 - @noble/hashes@2.5.1 (MIT)
-- @oxc-project/types@0.160.0 (MIT)
+- @oxc-project/types@0.164.0 (MIT)
 - @polka/url@1.0.0-next.29 (MIT)
 - @rolldown/pluginutils@1.1.1 (MIT)
 - @standard-schema/spec@1.1.0 (MIT)
 - @sveltejs/acorn-typescript@1.0.13 (MIT)
 - @sveltejs/adapter-node@6.0.8 (MIT)
 - @sveltejs/adapter-server@0.2.1 (MIT)
-- @sveltejs/kit@3.5.1 (MIT)
-- @sveltejs/vite-plugin-svelte@7.3.3 (MIT)
+- @sveltejs/kit@3.7.0 (MIT)
+- @sveltejs/vite-plugin-svelte@7.4.0 (MIT)
 - @types/chai@5.2.3 (MIT)
 - @types/deep-eql@4.0.2 (MIT)
 - @types/estree@1.0.11 (MIT)
@@ -170,7 +170,7 @@ These are used unmodified. Their source is where they are published:
 - picocolors@1.1.1 (ISC)
 - picomatch@4.0.7 (MIT)
 - pkce-challenge@5.0.2 (MIT)
-- postcss@8.5.34 (MIT)
+- postcss@8.5.35 (MIT)
 - postgres@4.2.0 (Unlicense)
 - proxy-addr@2.0.8 (MIT)
 - proxy-agent-negotiate@1.1.0 (MIT)
@@ -179,7 +179,7 @@ These are used unmodified. Their source is where they are published:
 - raw-body@3.0.2 (MIT)
 - require-from-string@2.0.2 (MIT)
 - resolve-pkg-maps@1.0.0 (MIT)
-- rolldown@1.3.4 (MIT)
+- rolldown@1.6.0 (MIT)
 - rou3@0.9.2 (MIT)
 - router@2.3.0 (MIT)
 - safe-buffer@5.2.1 (MIT)
@@ -212,7 +212,7 @@ These are used unmodified. Their source is where they are published:
 - unpipe@1.0.0 (MIT)
 - uqr@0.1.3 (MIT)
 - vary@1.1.2 (MIT)
-- vite@8.4.1 (MIT)
+- vite@8.4.6 (MIT)
 - vitefu@1.1.4 (MIT)
 - vitest@5.1.2 (MIT)
 - web-push@4.0.0 (MPL-2.0)
@@ -689,7 +689,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### @oxc-project/types@0.160.0
+### @oxc-project/types@0.164.0
 
 ````text
 MIT License
@@ -795,7 +795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @sveltejs/adapter-node@6.0.8, @sveltejs/adapter-server@0.2.1, @sveltejs/kit@3.5.1
+### @sveltejs/adapter-node@6.0.8, @sveltejs/adapter-server@0.2.1, @sveltejs/kit@3.7.0
 
 ````text
 Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors)
@@ -807,7 +807,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-### @sveltejs/vite-plugin-svelte@7.3.3
+### @sveltejs/vite-plugin-svelte@7.4.0
 
 ````text
 MIT License
@@ -4383,7 +4383,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### postcss@8.5.34
+### postcss@8.5.35
 
 ````text
 The MIT License (MIT)
@@ -4523,7 +4523,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### rolldown@1.3.4
+### rolldown@1.6.0
 
 ````text
 MIT License
@@ -5082,7 +5082,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### vite@8.4.1
+### vite@8.4.6
 
 ````text
 # Vite core license
@@ -5780,36 +5780,6 @@ Repository: https://github.com/Rich-Harris/estree-walker
 
 ---------------------------------------
 
-## etag
-License: MIT
-By: Douglas Christopher Wilson, David Björklund
-Repository: https://github.com/jshttp/etag
-
-> (The MIT License)
-> 
-> Copyright (c) 2014-2016 Douglas Christopher Wilson
-> 
-> Permission is hereby granted, free of charge, to any person obtaining
-> a copy of this software and associated documentation files (the
-> 'Software'), to deal in the Software without restriction, including
-> without limitation the rights to use, copy, modify, merge, publish,
-> distribute, sublicense, and/or sell copies of the Software, and to
-> permit persons to whom the Software is furnished to do so, subject to
-> the following conditions:
-> 
-> The above copyright notice and this permission notice shall be
-> included in all copies or substantial portions of the Software.
-> 
-> THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-> EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-> IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-> TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
----------------------------------------
-
 ## finalhandler
 License: MIT
 By: Douglas Christopher Wilson
@@ -6275,7 +6245,7 @@ Repository: https://github.com/lodash/lodash
 ## magic-string
 License: MIT
 By: Rich Harris
-Repository: https://github.com/Rich-Harris/magic-string
+Repository: https://github.com/made-in-common/magic-string
 
 > Copyright 2018 Rich Harris
 > 
