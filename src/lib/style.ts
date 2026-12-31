@@ -159,19 +159,3 @@ export const DRAFT_CHIP =
 	'bg-teal-500/12 text-teal-700 ring-1 ring-inset ring-teal-500/25 dark:bg-teal-500/15 dark:text-teal-300';
 export const AGENT_CHIP =
 	'bg-sky-500/12 text-sky-700 ring-1 ring-inset ring-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300';
-
-const AVATARS = [
-	'bg-teal-600',
-	'bg-rose-600',
-	'bg-emerald-600',
-	'bg-blue-600',
-	'bg-orange-600',
-	'bg-amber-600',
-	'bg-cyan-700'
-];
-
-/** The same name always gets the same colour. */
-export function avatarColor(name: string): string {
-	const sum = [...name].reduce((total, c) => total + c.charCodeAt(0), 0);
-	return AVATARS[sum % AVATARS.length];
-}
