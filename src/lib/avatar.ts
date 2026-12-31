@@ -12,9 +12,9 @@ export const AVATAR_SIZE = 36;
 
 /** How light and how strong the face and the square behind it are, in OKLCH. */
 const TONES = [
-	{ face: [0.82, 0.14], back: [0.45, 0.15] },
-	{ face: [0.69, 0.18], back: [0.34, 0.11] },
-	{ face: [0.5, 0.19], back: [0.83, 0.11] }
+	{ face: [0.8, 0.18], back: [0.55, 0.23] },
+	{ face: [0.7, 0.23], back: [0.48, 0.21] },
+	{ face: [0.6, 0.25], back: [0.86, 0.18] }
 ];
 const HUES = 24;
 /** How far round the colour wheel the square sits from the face. */
