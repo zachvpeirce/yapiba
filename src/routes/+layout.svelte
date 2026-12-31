@@ -10,6 +10,7 @@
 	import TaskPanel from '#lib/TaskPanel.svelte';
 	import TroubleNotice from '#lib/TroubleNotice.svelte';
 	import UndoBar from '#lib/UndoBar.svelte';
+	import ZoneNotice from '#lib/ZoneNotice.svelte';
 	import { formatTabTitle } from '#lib/alerts.ts';
 	import { alertPrefs, alertState, startAlertWatcher } from '#lib/alerts.svelte.ts';
 	import { setPaused } from '#lib/channels.svelte.ts';
@@ -169,133 +170,136 @@
 	{#if data.user.liveBanner}
 		{@render banner(data.user.liveBanner)}
 	{/if}
-	<div class="flex h-dvh flex-col lg:flex-row">
-		<!--
+	<div class="flex h-dvh flex-col">
+		{#if data.user.isOwner}<ZoneNotice />{/if}
+		<div class="flex min-h-0 flex-1 flex-col lg:flex-row">
+			<!--
 			Slim icon rail on wide screens; thumb-friendly bottom bar on phones (hidden while
 			inside a conversation or profile so the composer/content gets the full viewport).
 		-->
-		<nav
-			aria-label="Sections"
-			class={[
-				'order-last shrink-0 items-center justify-around gap-1 border-t border-hairline bg-white/95 px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur lg:order-first lg:flex lg:w-[5.25rem] lg:flex-col lg:justify-start lg:border-t-0 lg:border-r lg:border-slate-800/80 lg:bg-slate-950 lg:px-2 lg:py-3 lg:text-slate-400 dark:bg-slate-950/95',
-				atList || inTasks || inSettings ? 'flex' : 'hidden'
-			]}
-		>
-			<!-- The rail is dark in both themes, so the inverted artwork suits it.
+			<nav
+				aria-label="Sections"
+				class={[
+					'order-last shrink-0 items-center justify-around gap-1 border-t border-hairline bg-white/95 px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur lg:order-first lg:flex lg:w-[5.25rem] lg:flex-col lg:justify-start lg:border-t-0 lg:border-r lg:border-slate-800/80 lg:bg-slate-950 lg:px-2 lg:py-3 lg:text-slate-400 dark:bg-slate-950/95',
+					atList || inTasks || inSettings ? 'flex' : 'hidden'
+				]}
+			>
+				<!-- The rail is dark in both themes, so the inverted artwork suits it.
 			     A mask would flatten the multi-colour art to its silhouette. -->
-			<img
-				src="/logo-inverted-small.svg"
-				alt=""
-				aria-hidden="true"
-				class="mb-2 hidden size-9 lg:block"
-			/>
-			{#each sections as section (section.href)}
-				<a
-					href={section.href}
-					aria-current={section.current ? 'page' : undefined}
-					class={[
-						'relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors lg:w-full lg:flex-none lg:px-2 lg:py-2 lg:text-[10.5px]',
-						section.current
-							? 'text-blue-600 lg:bg-blue-500/18 lg:text-blue-300 dark:text-blue-400'
-							: 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:text-slate-400 lg:hover:bg-slate-800/70 lg:hover:text-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
-					]}
-				>
-					<span class="relative">
+				<img
+					src="/logo-inverted-small.svg"
+					alt=""
+					aria-hidden="true"
+					class="mb-2 hidden size-9 lg:block"
+				/>
+				{#each sections as section (section.href)}
+					<a
+						href={section.href}
+						aria-current={section.current ? 'page' : undefined}
+						class={[
+							'relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors lg:w-full lg:flex-none lg:px-2 lg:py-2 lg:text-[10.5px]',
+							section.current
+								? 'text-blue-600 lg:bg-blue-500/18 lg:text-blue-300 dark:text-blue-400'
+								: 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:text-slate-400 lg:hover:bg-slate-800/70 lg:hover:text-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
+						]}
+					>
+						<span class="relative">
+							<svg
+								aria-hidden="true"
+								viewBox="0 0 24 24"
+								class={[
+									'size-5 stroke-current stroke-2 transition-[fill]',
+									section.current && section.label !== 'Settings' ? 'fill-current/20' : 'fill-none'
+								]}
+								stroke-linejoin="round"
+								stroke-linecap="round"
+							>
+								<path d={section.icon} />
+							</svg>
+							{#if section.label === 'Messages' && alertState.unreadCount > 0}
+								<span
+									aria-hidden="true"
+									class="absolute -top-0.5 -right-1 size-2 rounded-full bg-blue-500 ring-2 ring-white lg:ring-slate-950 dark:ring-slate-950"
+								></span>
+							{/if}
+						</span>
+						<span>{section.label}</span>
+					</a>
+				{/each}
+
+				<!-- Global quick jump & fast capture (Cmd/Ctrl+K) + Shortcuts guide (?) -->
+				<div class="hidden w-full flex-col gap-1 lg:mt-auto lg:flex">
+					<button
+						type="button"
+						class="flex w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-800 bg-slate-900/70 px-1 py-2 text-[10px] font-semibold text-slate-200 transition-colors hover:border-slate-700 hover:bg-slate-800 hover:text-white"
+						aria-label="Quick jump and capture (Command K)"
+						title="Quick jump & capture (⌘K)"
+						onclick={() => (paletteOpen = true)}
+					>
 						<svg
 							aria-hidden="true"
 							viewBox="0 0 24 24"
-							class={[
-								'size-5 stroke-current stroke-2 transition-[fill]',
-								section.current && section.label !== 'Settings' ? 'fill-current/20' : 'fill-none'
-							]}
-							stroke-linejoin="round"
+							class="size-4 fill-none stroke-current stroke-2"
 							stroke-linecap="round"
+							stroke-linejoin="round"
 						>
-							<path d={section.icon} />
+							<circle cx="11" cy="11" r="7" />
+							<path d="M20 20l-3.5-3.5" />
 						</svg>
-						{#if section.label === 'Messages' && alertState.unreadCount > 0}
-							<span
-								aria-hidden="true"
-								class="absolute -top-0.5 -right-1 size-2 rounded-full bg-blue-500 ring-2 ring-white lg:ring-slate-950 dark:ring-slate-950"
-							></span>
-						{/if}
-					</span>
-					<span>{section.label}</span>
-				</a>
-			{/each}
-
-			<!-- Global quick jump & fast capture (Cmd/Ctrl+K) + Shortcuts guide (?) -->
-			<div class="hidden w-full flex-col gap-1 lg:mt-auto lg:flex">
-				<button
-					type="button"
-					class="flex w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-800 bg-slate-900/70 px-1 py-2 text-[10px] font-semibold text-slate-200 transition-colors hover:border-slate-700 hover:bg-slate-800 hover:text-white"
-					aria-label="Quick jump and capture (Command K)"
-					title="Quick jump & capture (⌘K)"
-					onclick={() => (paletteOpen = true)}
-				>
-					<svg
-						aria-hidden="true"
-						viewBox="0 0 24 24"
-						class="size-4 fill-none stroke-current stroke-2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
+						<span class="font-mono text-[10px]">⌘K</span>
+					</button>
+					<button
+						type="button"
+						class="flex w-full cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-[11px] font-semibold text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-slate-100"
+						aria-label="Shortcuts and symbols (?)"
+						title="Shortcuts & symbols (?)"
+						onclick={() => (shortcutsOpen = true)}
 					>
-						<circle cx="11" cy="11" r="7" />
-						<path d="M20 20l-3.5-3.5" />
-					</svg>
-					<span class="font-mono text-[10px]">⌘K</span>
-				</button>
-				<button
-					type="button"
-					class="flex w-full cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-[11px] font-semibold text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-slate-100"
-					aria-label="Shortcuts and symbols (?)"
-					title="Shortcuts & symbols (?)"
-					onclick={() => (shortcutsOpen = true)}
-				>
-					? Help
-				</button>
-			</div>
+						? Help
+					</button>
+				</div>
 
-			{#if !data.user.local}
-				<!-- On phones this lives in Settings so the four main tabs stay balanced. -->
-				<button
-					class="hidden cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-800 hover:text-white lg:block"
-					onclick={signOut}
-				>
-					Sign out
-				</button>
-			{/if}
-		</nav>
-
-		{#if inTasks || inSettings}
-			<!-- The board and Settings need the whole width. -->
-			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-				{#if inTasks}<TroubleNotice />{/if}
-				{@render children()}
-			</div>
-		{:else}
-			<aside
-				aria-label="Lists"
-				class={[
-					'relative min-h-0 flex-1 flex-col overflow-hidden surface-panel lg:flex lg:w-[23.5rem] lg:flex-none lg:border-r lg:border-hairline',
-					atList ? 'flex' : 'hidden'
-				]}
-			>
-				<!-- Messages says so in its own list. -->
-				{#if inPeople}
-					<TroubleNotice />
-					<PeopleList onquickjump={() => (paletteOpen = true)} />
-				{:else}
-					<InboxList onquickjump={() => (paletteOpen = true)} />
+				{#if !data.user.local}
+					<!-- On phones this lives in Settings so the four main tabs stay balanced. -->
+					<button
+						class="hidden cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-800 hover:text-white lg:block"
+						onclick={signOut}
+					>
+						Sign out
+					</button>
 				{/if}
-			</aside>
-			<div class={['min-h-0 min-w-0 flex-1 lg:block', atList && 'hidden']}>
-				<!-- A fresh screen per page, so half-typed text never follows you to someone else. -->
-				{#key page.url.pathname + page.url.search}
+			</nav>
+
+			{#if inTasks || inSettings}
+				<!-- The board and Settings need the whole width. -->
+				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+					{#if inTasks}<TroubleNotice />{/if}
 					{@render children()}
-				{/key}
-			</div>
-		{/if}
+				</div>
+			{:else}
+				<aside
+					aria-label="Lists"
+					class={[
+						'relative min-h-0 flex-1 flex-col overflow-hidden surface-panel lg:flex lg:w-[23.5rem] lg:flex-none lg:border-r lg:border-hairline',
+						atList ? 'flex' : 'hidden'
+					]}
+				>
+					<!-- Messages says so in its own list. -->
+					{#if inPeople}
+						<TroubleNotice />
+						<PeopleList onquickjump={() => (paletteOpen = true)} />
+					{:else}
+						<InboxList onquickjump={() => (paletteOpen = true)} />
+					{/if}
+				</aside>
+				<div class={['min-h-0 min-w-0 flex-1 lg:block', atList && 'hidden']}>
+					<!-- A fresh screen per page, so half-typed text never follows you to someone else. -->
+					{#key page.url.pathname + page.url.search}
+						{@render children()}
+					{/key}
+				</div>
+			{/if}
+		</div>
 	</div>
 
 	<CommandPalette
