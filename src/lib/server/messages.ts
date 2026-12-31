@@ -667,6 +667,7 @@ function shape(
 		id: row.id,
 		channel: row.channel as Channel,
 		kind: row.kind,
+		...(row.voiceSeconds && { voiceSeconds: row.voiceSeconds }),
 		title: row.title || here[0]?.name || here[0]?.handle || 'Unknown',
 		...(row.kind === 'direct' && { handle: here[0]?.handle }),
 		participantIds: [...new Set(here.flatMap((m) => linked(m) || []))],

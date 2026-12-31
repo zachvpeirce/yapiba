@@ -578,7 +578,9 @@ function prepare(found: BackendChat, channel: Channel, numbers: Map<string, stri
 		found.type,
 		found.lastActivity,
 		found.unreadCount,
-		members
+		members,
+		// Only where there is one, so other chats are not all read again. Last, for `sameMembers`.
+		...(found.voiceSeconds ? [found.voiceSeconds] : [])
 	]);
 	return { chat, others, members, fingerprint };
 }
@@ -602,7 +604,8 @@ async function readChat(
 		kind: found.type === 'group' ? ('group' as const) : ('direct' as const),
 		title: clean(found.title || others[0]?.fullName),
 		lastActivity: Date.parse(found.lastActivity ?? '') ? new Date(found.lastActivity!) : null,
-		unreadCount: found.unreadCount ?? 0
+		unreadCount: found.unreadCount ?? 0,
+		voiceSeconds: found.voiceSeconds ?? null
 	};
 	await db
 		.insert(conversation)

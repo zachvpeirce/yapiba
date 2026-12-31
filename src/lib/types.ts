@@ -43,6 +43,8 @@ export type Person = ContactFields & {
 
 export type Conversation = {
 	id: string;
+	/** The longest voice message it takes. Absent when it takes none. */
+	voiceSeconds?: number;
 	channel: Channel;
 	kind: 'direct' | 'group';
 	/** Groups only. */

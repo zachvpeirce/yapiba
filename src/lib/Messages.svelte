@@ -524,16 +524,17 @@
 		pendingOn(screen).filter((p) => byId.has(p.to) && !shown?.outgoing?.some((o) => o.id === p.id))
 	);
 	const canAttach = $derived(sync.canSend && !sync.sample);
-	const takesVoice = (channel?: Channel) => !!channel && !!shown?.voiceNotes?.includes(channel);
 	/** Why the recording in the box cannot go as things stand. */
 	const voiceHeld = $derived(
 		!file?.voice || !target
 			? ''
-			: !takesVoice(target.channel)
+			: !target.voiceSeconds
 				? `${target.channel} cannot take a voice message. Pick another channel, or remove it.`
-				: text.trim()
-					? 'A voice message goes on its own. Remove it or the words.'
-					: ''
+				: file.voice.seconds > target.voiceSeconds + 1
+					? `That is too long for ${target.channel}. Pick another channel, or record a shorter one.`
+					: text.trim()
+						? 'A voice message goes on its own. Remove it or the words.'
+						: ''
 	);
 
 	function attach(chosen: File | undefined) {
@@ -1566,7 +1567,8 @@
 											]}></textarea>
 										{#if canAttach}
 											<VoiceRecorder
-												offered={takesVoice(target.channel) &&
+												longest={target.voiceSeconds}
+												offered={!!target.voiceSeconds &&
 													!target.away &&
 													!isPaused(target.channel) &&
 													!text &&

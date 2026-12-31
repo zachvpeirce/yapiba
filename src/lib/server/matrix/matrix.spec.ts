@@ -12,7 +12,7 @@ import { setMatrixSending } from './connection.ts';
 import { matrix } from './index.ts';
 import { bridgeState, matrixReader } from './reader.ts';
 import { matrixSender } from './send.ts';
-import { event, ghost, matrixStandin, ME, text } from './standin.ts';
+import { BOT, event, ghost, matrixStandin, ME, text } from './standin.ts';
 
 const NOW = new Date('2026-12-07T18:00:00Z');
 const ALEX = '15555550101';
@@ -218,6 +218,30 @@ describe('reading from Matrix', () => {
 		const report = await ingestChats(db, me, matrixReader(config()), [alexRoom().id], known);
 		expect(report).toMatchObject({ chats: 1, failed: 0 });
 		expect((await stored()).at(-1)!.text).toBe('Made-up news');
+	});
+
+	it('notes which rooms take a voice message, from what the bridge says', async () => {
+		const known: Known = {};
+		await read(known);
+		expect((await chatRow()).voiceSeconds).toBeNull();
+		alexRoom().state.push(
+			event(
+				'com.beeper.room_features',
+				BOT,
+				{
+					file: {
+						'org.matrix.msc3245.voice': {
+							mime_types: { 'audio/ogg; codecs=opus': 2 },
+							max_duration: 60
+						}
+					}
+				},
+				new Date(0),
+				{ state_key: BOT }
+			)
+		);
+		await read(known);
+		expect((await chatRow()).voiceSeconds).toBe(60);
 	});
 
 	it('hears which chat changed, showing you as offline', async () => {

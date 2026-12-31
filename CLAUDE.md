@@ -103,8 +103,8 @@ Planned, not added: shadcn-svelte.
   `systemone.ts` asks it, for the test set. The app uses no model: `reply.ts` decides by rules
 - `src/lib/files.ts`, `server/files.ts`, `AttachmentView.svelte`: attachments. Fetched from
   Beeper when viewed, never kept; one you are sending is kept in `outbox_file` until it has gone
-- `src/lib/voice.ts`, `VoiceRecorder.svelte`: voice messages. Off per channel (`voiceNotes` in
-  `channels.ts`) until tried on a real chat; `YAP_VOICE_NOTES` turns named ones on to try them
+- `src/lib/voice.ts`, `VoiceRecorder.svelte`: voice messages, offered only where the source says
+  the chat takes them (`conversation.voice_seconds`)
 - `src/lib/emoji.ts`, `emojiData.ts`, `EmojiSuggest.svelte`: `:shortcode` emoji in the reply box
 - `src/lib/newChat.ts`, `server/findPeople.ts`, `routes/messages/new`: starting a chat. One search
   of existing chats, saved contacts and, on the network picked, people found there; the first one

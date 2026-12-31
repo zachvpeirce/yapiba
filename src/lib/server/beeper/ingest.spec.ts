@@ -1086,3 +1086,20 @@ describe('the same words sent twice', () => {
 		expect(ids).toEqual(expect.arrayContaining(['again-1', 'again-2']));
 	});
 });
+
+it('keeps what a chat says about voice messages, and notices when it changes', async () => {
+	const data = pretend();
+	await run(data);
+	expect((await row(alex.id)).voiceSeconds).toBeNull();
+	const chat = data.chats.find((c) => c.id === alex.id)!;
+	chat.capabilities = {
+		attachments: {
+			'org.matrix.msc3245.voice': { mimeTypes: { 'audio/ogg': 2 }, maxDuration: 60 }
+		}
+	};
+	await run(data);
+	expect((await row(alex.id)).voiceSeconds).toBe(60);
+	delete chat.capabilities;
+	await run(data);
+	expect((await row(alex.id)).voiceSeconds).toBeNull();
+});

@@ -3,6 +3,7 @@
  * listening asks to be shown as offline.
  */
 import { channelForAccount } from '../../channels.ts';
+import { voiceSeconds } from '../../voice.ts';
 import {
 	BackendError,
 	type AccountHealth,
@@ -48,6 +49,11 @@ type BridgeInfo = {
 	channel?: { 'fi.mau.receiver'?: string };
 	'com.beeper.room_type'?: string;
 	'com.beeper.room_type.v2'?: string;
+};
+
+/** What the bridge says the room accepts. */
+type RoomFeatures = {
+	file?: Record<string, { mime_types?: Record<string, number>; max_duration?: number }>;
 };
 
 const profiles = new Map<string, { at: number; numbers: string[] }>();
@@ -168,9 +174,12 @@ export function matrixReader(config: MatrixConfig): MessageReader {
 		const room: Room = { mine, me: own, bot: bridge.bridgebot, names };
 		rooms.set(roomId, room);
 		const type = bridge['com.beeper.room_type.v2'] ?? bridge['com.beeper.room_type'];
+		const features = of('com.beeper.room_features') as RoomFeatures | undefined;
+		const voice = features?.file?.['org.matrix.msc3245.voice'];
 		return {
 			room,
 			chat: {
+				voiceSeconds: voiceSeconds(voice?.mime_types, voice?.max_duration),
 				id: roomId,
 				accountId: `matrix:${network}`,
 				type: type === 'dm' ? ('single' as const) : ('group' as const),

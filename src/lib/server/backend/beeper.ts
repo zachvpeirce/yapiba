@@ -4,6 +4,7 @@
  * Beeper answers into the shapes of `index.ts`.
  */
 import type { StoredAttachment } from '../../types.ts';
+import { voiceSeconds } from '../../voice.ts';
 import {
 	beeperApi,
 	BeeperError,
@@ -54,6 +55,11 @@ export const attachmentOf = (a: BeeperAttachment): StoredAttachment => ({
 	posterUrl: a.posterImg
 });
 
+const voiceOf = (c: BeeperChat) => {
+	const takes = c.capabilities?.attachments?.['org.matrix.msc3245.voice'];
+	return voiceSeconds(takes?.mimeTypes, takes?.maxDuration);
+};
+
 const chatOf = (c: BeeperChat): BackendChat => ({
 	id: c.id,
 	accountId: c.accountID,
@@ -61,6 +67,7 @@ const chatOf = (c: BeeperChat): BackendChat => ({
 	title: c.title,
 	lastActivity: c.lastActivity,
 	unreadCount: c.unreadCount,
+	voiceSeconds: voiceOf(c),
 	participants: c.participants?.items ?? []
 });
 
