@@ -3,6 +3,7 @@ import type {
 	ChatPage,
 	InboxPage,
 	InboxQuery,
+	Linkable,
 	Linked,
 	Mark,
 	Marks,
@@ -197,6 +198,12 @@ export const askRestoreSend = (id: string) => ask<Answer>({ want: 'restoreSend',
 
 export const askLinked = (personId: string) =>
 	ask<{ linked: Linked[] }>({ want: 'linked', personId });
+
+export const askLinkable = (personId: string, query: string) =>
+	ask<{ chats: Linkable[] }>({ want: 'linkable', personId, query });
+
+export const askRematch = (personId: string) =>
+	ask<{ added: Linked[]; changed: boolean }>({ want: 'rematch', personId });
 
 export const askUnlink = (identityId: string, personId: string) =>
 	ask<{ done: boolean }>({ want: 'unlink', identityId, personId });

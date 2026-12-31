@@ -140,13 +140,14 @@ contact's channels.
 - Read on screen here is remembered here; Beeper is never told.
 - An unlinked sender has their own screen, with "Is this ...?" for suggested contacts and
   "New contact", and "Link to a contact" to search for any contact you have.
-- A profile lists every sender linked to it, including those a network gives no username for
-  (usual on Facebook; their link is kept here only, not in Google). "Unlink" takes the handle
-  off the contact too, and it is not linked by itself again.
-- A channel handle on a profile can be edited. Chats that matched only the old value are
-  unlinked at the next read, and ones matching the new value link then.
-- Saying yes adds the number to the contact's phones, so Google Contacts gets it. Removing
-  the channel from the contact unlinks it for good.
+- A profile has one row for each way to reach them, including senders a network gives no
+  username for (usual on Facebook; their link is kept here only, not in Google). "Remove" takes
+  the handle off the contact, and it is not linked by itself again. The phone number stays on the
+  contact until its own row is removed.
+- "+ Channel" on a profile searches your one-to-one chats and links the one you choose.
+- "Edit profile" changes a number or username. Chats that matched only the old value are
+  unlinked, and ones matching the new value link, when you save.
+- Saying yes adds the number to the contact's phones, so Google Contacts gets it.
 - With real messages the Send button is off unless sending is set up (below).
 - Tried with 3,001 made-up chats; queries timed with 200,000 messages (list about 20 ms,
   search about 0.3 s).

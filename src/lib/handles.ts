@@ -17,7 +17,7 @@ export type Seen = {
 
 export type Handle = { handle: string; normalised: string; name: string };
 
-const looksLikeNumber = (text: string) => /^\+?[\d\s().-]{7,}$/.test(text);
+export const looksLikeNumber = (text: string) => /^\+?[\d\s().-]{7,}$/.test(text);
 
 /** E.164, or nothing when it is not a full number. */
 export function e164(value: string): string {
@@ -45,7 +45,7 @@ export function numberInId(id: string, name = ''): string {
 	return numbers.length === 1 ? numbers[0] : '';
 }
 
-const username = (text: string) => text.trim().replace(/^@/, '').toLowerCase();
+export const username = (text: string) => text.trim().replace(/^@/, '').toLowerCase();
 
 export function handleOf(channel: Channel, seen: Seen): Handle {
 	const name = seen.fullName?.trim() ?? '';

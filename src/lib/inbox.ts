@@ -145,3 +145,12 @@ export type Marks = {
 
 /** A sender in messages linked to a contact. No `handle` when the network gives none. */
 export type Linked = { identityId: string; channel: Channel; name: string; handle?: string };
+
+/** A one-to-one chat offered for linking to a contact. */
+export type Linkable = Linked & {
+	/** A short piece of the newest message. */
+	text: string;
+	lastAt?: Date;
+	/** Whose it is already, when it is another contact's. */
+	contactId?: string;
+};

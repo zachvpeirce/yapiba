@@ -4,7 +4,14 @@ import { z } from 'zod';
 import { can } from '#lib/server/access.ts';
 import { feedState, readerFor, readSoon } from '#lib/server/beeper/connection.ts';
 import { health } from '#lib/server/beeper/health.ts';
-import { addContact, answerLink, linkedTo, unlink } from '#lib/server/beeper/link.ts';
+import {
+	addContact,
+	answerLink,
+	findChats,
+	linkedTo,
+	rematch,
+	unlink
+} from '#lib/server/beeper/link.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import {
 	cancel,
@@ -168,7 +175,9 @@ const body = z.discriminatedUnion('want', [
 	z.object({ want: z.literal('link'), identityId: id, personId: id, yes: z.boolean() }),
 	z.object({ want: z.literal('contact'), identityId: id, name: z.string().trim().min(1).max(200) }),
 	z.object({ want: z.literal('linked'), personId: id }),
-	z.object({ want: z.literal('unlink'), identityId: id, personId: id })
+	z.object({ want: z.literal('unlink'), identityId: id, personId: id }),
+	z.object({ want: z.literal('linkable'), personId: id, query: z.string().trim().max(100) }),
+	z.object({ want: z.literal('rematch'), personId: id })
 ]);
 
 export const POST: RequestHandler = async ({ locals, request, url }) => {
@@ -381,6 +390,12 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	}
 	if (!can(user, 'people')) error(403, 'You do not have access to that.');
 	if (asked.want === 'linked') return json({ linked: await linkedTo(db, user.id, asked.personId) });
+	if (asked.want === 'linkable') return json({ chats: await findChats(db, user.id, asked) });
+	if (asked.want === 'rematch') {
+		const done = await rematch(db, user.id, asked.personId);
+		if (done.changed) syncSoon(db, dev, user.id);
+		return json(done);
+	}
 	const done =
 		asked.want === 'contact'
 			? await addContact(db, user.id, asked)

@@ -2,10 +2,12 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { emptyContact, splitName } from '../../contact.ts';
 import { contactIndex, e164, sameHandle } from '../../handles.ts';
-import type { Linked } from '../../inbox.ts';
+import type { Linkable, Linked } from '../../inbox.ts';
+import { previewText } from '../../plain.ts';
+import { like } from '../messages.ts';
 import type { Channel, Person } from '../../types.ts';
 import type { Db } from '../db/index.ts';
-import { channelIdentity } from '../db/schema.ts';
+import { channelIdentity, conversation, participant } from '../db/schema.ts';
 import { load, save } from '../records.ts';
 import { loadTiers } from '../tiers.ts';
 
@@ -58,14 +60,15 @@ async function savePerson(
 
 /**
  * Links what can be linked safely and notes who the rest might be. A confirmed link is never
- * redone; one you removed from the contact is not made again.
+ * redone; one you removed from the contact is not made again. True when it wrote on a contact.
  */
 export async function linkHandles(db: Db, ownerId: string) {
 	const rows = await db.select().from(channelIdentity).where(eq(channelIdentity.ownerId, ownerId));
-	if (!rows.length) return;
+	if (!rows.length) return false;
 	const stored = await load(db, ownerId);
 	const people = new Map(stored.people.map((p) => [p.id, p]));
 	const match = contactIndex(stored.people);
+	let wrote = false;
 
 	async function onContact(row: Identity, person: Person) {
 		if (!writable(row)) return;
@@ -74,6 +77,7 @@ export async function linkHandles(db: Db, ownerId: string) {
 			// Changed elsewhere meanwhile: the next run tries again.
 			if (!(await savePerson(db, ownerId, next, stored.versions))) return;
 			people.set(next.id, next);
+			wrote = true;
 		}
 		await set(db, ownerId, row.id, { onContact: true });
 	}
@@ -106,6 +110,7 @@ export async function linkHandles(db: Db, ownerId: string) {
 			});
 		}
 	}
+	return wrote;
 }
 
 /** Counts only, so the log can say how matching went without naming anyone. */
@@ -204,6 +209,110 @@ export async function linkedTo(db: Db, ownerId: string, personId: string): Promi
 		name: row.name || row.handle,
 		...(writable(row) && { handle: row.handle })
 	}));
+}
+
+const LINKABLE = 30;
+
+/**
+ * One-to-one chats that could be linked to this contact, for you to choose from: everyone not
+ * already theirs. Someone linked to another contact is listed with whose they are, and cannot
+ * be taken from here. With nothing typed, those the network calls by their name come first.
+ */
+export async function findChats(
+	db: Db,
+	ownerId: string,
+	{ personId, query }: { personId: string; query: string }
+): Promise<Linkable[]> {
+	const about = sql`concat_ws(' ', ${channelIdentity.name}, ${channelIdentity.handle}, ${channelIdentity.channel}, ${conversation.title})`;
+	// A number is found however it is spaced.
+	const digits = /^[+\d\s().-]+$/.test(query) ? query.replace(/\D/g, '') : '';
+	const words = query.split(/\s+/).filter(Boolean);
+	const matches = digits
+		? sql`regexp_replace(${channelIdentity.handle}, '\\D', '', 'g') like ${like(digits)}`
+		: and(...words.map((word) => sql`${about} ilike ${like(word)}`));
+
+	// Only an empty search needs to know who they are, so typing does not read every record.
+	const person = words.length
+		? undefined
+		: (await load(db, ownerId)).people.find((p) => p.id === personId);
+	if (!words.length && !person) return [];
+	const names = !person
+		? []
+		: [person.name.given, person.name.family, person.nickname].filter(
+				(name): name is string => !!name && name.length > 2
+			);
+	const theirs = names.length
+		? sql`(${sql.join(
+				names.map((name) => sql`${channelIdentity.name} ilike ${like(name)}`),
+				sql` or `
+			)}) desc`
+		: undefined;
+
+	const rows = await db
+		.select({
+			identity: channelIdentity,
+			lastAt: conversation.lastMessageAt,
+			lastText: conversation.lastText
+		})
+		.from(participant)
+		.innerJoin(
+			channelIdentity,
+			and(
+				eq(channelIdentity.ownerId, participant.ownerId),
+				eq(channelIdentity.id, participant.identityId)
+			)
+		)
+		.innerJoin(
+			conversation,
+			and(
+				eq(conversation.ownerId, participant.ownerId),
+				eq(conversation.id, participant.conversationId)
+			)
+		)
+		.where(
+			and(
+				eq(participant.ownerId, ownerId),
+				eq(conversation.kind, 'direct'),
+				sql`not (${channelIdentity.confirmed} and coalesce(${channelIdentity.contactId}, '') = ${personId})`,
+				matches
+			)
+		)
+		.orderBy(...(theirs ? [theirs] : []), sql`${conversation.lastMessageAt} desc nulls last`)
+		// One sender can have several chats: the extra leaves room to drop the repeats.
+		.limit(LINKABLE * 2);
+
+	const found = new Map<string, Linkable>();
+	for (const { identity, lastAt, lastText } of rows) {
+		if (found.has(identity.id)) continue;
+		found.set(identity.id, {
+			identityId: identity.id,
+			channel: identity.channel as Channel,
+			name: identity.name || identity.handle,
+			...(writable(identity) && { handle: identity.handle }),
+			text: previewText(lastText),
+			...(lastAt && { lastAt }),
+			...(identity.confirmed && identity.contactId && { contactId: identity.contactId })
+		});
+	}
+	return [...found.values()].slice(0, LINKABLE);
+}
+
+/**
+ * Matches again straight away, after you changed someone's numbers or usernames, and says
+ * which chats that newly linked to them.
+ */
+export async function rematch(
+	db: Db,
+	ownerId: string,
+	personId: string
+): Promise<{ added: Linked[]; changed: boolean }> {
+	const before = new Set((await linkedTo(db, ownerId, personId)).map((l) => l.identityId));
+	// Matching writes on contacts, and a screen holding the old copy could not save over it.
+	const changed = await linkHandles(db, ownerId);
+	return {
+		added: (await linkedTo(db, ownerId, personId)).filter((l) => !before.has(l.identityId)),
+		changed
+	};
 }
 
 /**
