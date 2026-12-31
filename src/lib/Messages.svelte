@@ -392,7 +392,61 @@
 	const tasks = $derived(who ? activeContactTasks(data.tasks, data.people, who.id, now) : []);
 	const visibleTasks = $derived(expandAllTasks ? tasks : tasks.slice(0, 1));
 	const hiddenTaskCount = $derived(Math.max(0, tasks.length - visibleTasks.length));
-	const opener = $derived(tasks.find((t) => t.opener)?.opener);
+	const openerTask = $derived(tasks.find((t) => t.opener));
+
+	function fill(words: string) {
+		text = words;
+		box?.focus();
+		flashComposer();
+	}
+
+	function useDraft(draft: (typeof drafts)[number]) {
+		picked = draft.conversationId;
+		if (draft.id) {
+			data.drafts = data.drafts.filter((d) => d !== draft);
+			void fetch(`/api/drafts/${draft.id}`, {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ status: 'used' })
+			});
+		}
+		fill(draft.text);
+	}
+
+	function dismissDraft(removed: (typeof drafts)[number]) {
+		const idx = data.drafts.indexOf(removed);
+		if (idx >= 0) data.drafts = data.drafts.filter((d) => d !== removed);
+		if (removed.id) {
+			void fetch(`/api/drafts/${removed.id}`, {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ status: 'dismissed' })
+			});
+		}
+		offerUndo('Dismissed suggested reply', () => {
+			if (idx >= 0) {
+				const at = Math.min(idx, data.drafts.length);
+				data.drafts = [...data.drafts.slice(0, at), removed, ...data.drafts.slice(at)];
+			}
+			if (removed.id) {
+				void fetch(`/api/drafts/${removed.id}`, {
+					method: 'PATCH',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ status: 'pending' })
+				});
+			}
+		});
+	}
+
+	// The task stays; only its suggested wording goes.
+	function dismissOpener(id: string, words: string) {
+		const set = (value: string | undefined) => {
+			const found = data.tasks.find((t) => t.id === id);
+			if (found) found.opener = value;
+		};
+		set(undefined);
+		offerUndo('Dismissed suggested reply', () => set(words));
+	}
 
 	function quickComplete(task: Task, event: MouseEvent) {
 		event.stopPropagation();
@@ -853,6 +907,45 @@
 	}
 </script>
 
+{#snippet suggestion(card: {
+	channel?: string;
+	by?: string;
+	text: string;
+	why: string;
+	dismiss: () => void;
+	use: () => void;
+})}
+	<section
+		class="mt-3 w-full max-w-[88%] self-end rounded-2xl border border-teal-500/35 bg-teal-500/8 p-3 lg:max-w-[72%] dark:bg-teal-500/12"
+	>
+		<p class="eyebrow !text-teal-700 dark:!text-teal-300">
+			Suggested reply on {card.channel ?? 'chat'}
+			{#if card.by}
+				· by {card.by}
+			{/if}
+			· not sent
+		</p>
+		<p class="mt-1.5 text-[13.5px] leading-relaxed">
+			<RichText text={card.text} compactUrls />
+		</p>
+		<div
+			class="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-teal-500/15 pt-2"
+		>
+			<p class="mr-auto text-xs muted">{card.why}</p>
+			<button
+				type="button"
+				class="btn-quiet min-h-7 pointer-coarse:min-h-10"
+				onclick={card.dismiss}
+			>
+				Dismiss
+			</button>
+			<button type="button" class="btn-primary min-h-7 pointer-coarse:min-h-10" onclick={card.use}>
+				Use draft
+			</button>
+		</div>
+	</section>
+{/snippet}
+
 {#if !who && shown && !group && !solo}
 	<div class="flex h-full items-center justify-center p-6">
 		<p class="text-sm muted">
@@ -1244,81 +1337,26 @@
 						{/each}
 
 						{#each drafts as draft (draft.id ?? draft.conversationId)}
-							<section
-								class="mt-3 w-full max-w-[88%] self-end rounded-2xl border border-teal-500/35 bg-teal-500/8 p-3 lg:max-w-[72%] dark:bg-teal-500/12"
-							>
-								<p class="eyebrow !text-teal-700 dark:!text-teal-300">
-									Suggested reply on {byId.get(draft.conversationId)?.channel ?? 'chat'}
-									{#if draft.by}
-										· by {draft.by}
-									{/if}
-									· not sent
-								</p>
-								<p class="mt-1.5 text-[13.5px] leading-relaxed">
-									<RichText text={draft.text} compactUrls />
-								</p>
-								<div
-									class="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-teal-500/15 pt-2"
-								>
-									<p class="mr-auto text-xs muted">{draft.why}</p>
-									<button
-										type="button"
-										class="btn-quiet min-h-7 pointer-coarse:min-h-10"
-										onclick={() => {
-											const removed = draft;
-											const idx = data.drafts.indexOf(removed);
-											if (idx >= 0) data.drafts = data.drafts.filter((d) => d !== removed);
-											if (removed.id) {
-												void fetch(`/api/drafts/${removed.id}`, {
-													method: 'PATCH',
-													headers: { 'content-type': 'application/json' },
-													body: JSON.stringify({ status: 'dismissed' })
-												});
-											}
-											offerUndo('Dismissed suggested reply', () => {
-												if (idx >= 0) {
-													const at = Math.min(idx, data.drafts.length);
-													data.drafts = [
-														...data.drafts.slice(0, at),
-														removed,
-														...data.drafts.slice(at)
-													];
-												}
-												if (removed.id) {
-													void fetch(`/api/drafts/${removed.id}`, {
-														method: 'PATCH',
-														headers: { 'content-type': 'application/json' },
-														body: JSON.stringify({ status: 'pending' })
-													});
-												}
-											});
-										}}
-									>
-										Dismiss
-									</button>
-									<button
-										type="button"
-										class="btn-primary min-h-7 pointer-coarse:min-h-10"
-										onclick={() => {
-											text = draft.text;
-											picked = draft.conversationId;
-											if (draft.id) {
-												data.drafts = data.drafts.filter((d) => d !== draft);
-												void fetch(`/api/drafts/${draft.id}`, {
-													method: 'PATCH',
-													headers: { 'content-type': 'application/json' },
-													body: JSON.stringify({ status: 'used' })
-												});
-											}
-											box?.focus();
-											flashComposer();
-										}}
-									>
-										Use draft
-									</button>
-								</div>
-							</section>
+							{@render suggestion({
+								channel: byId.get(draft.conversationId)?.channel,
+								by: draft.by,
+								text: draft.text,
+								why: draft.why,
+								dismiss: () => dismissDraft(draft),
+								use: () => useDraft(draft)
+							})}
 						{/each}
+
+						{#if openerTask?.opener && target && !who?.archivedAt && !text && !file}
+							{@const words = openerTask.opener}
+							{@render suggestion({
+								channel: target.channel,
+								text: words,
+								why: openerTask.title,
+								dismiss: () => dismissOpener(openerTask.id, words),
+								use: () => fill(words)
+							})}
+						{/if}
 					</div>
 				</div>
 
@@ -1411,23 +1449,6 @@
 										Never for this sender
 									</button>
 								</div>
-							{/if}
-
-							{#if opener && !text && !file}
-								<button
-									type="button"
-									class="mb-2 flex w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed border-blue-500/50 bg-blue-500/5 px-3 py-1.5 text-left text-xs transition-colors hover:border-blue-500 hover:bg-blue-500/10"
-									onclick={() => {
-										text = opener;
-										box?.focus();
-										flashComposer();
-									}}
-								>
-									<span class="shrink-0 font-bold text-blue-600 dark:text-blue-400">
-										Start with
-									</span>
-									<span class="truncate">{opener}</span>
-								</button>
 							{/if}
 
 							<form onsubmit={submit}>
