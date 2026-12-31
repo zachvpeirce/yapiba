@@ -11,7 +11,8 @@
 	import Avatar from '#lib/Avatar.svelte';
 	import ChannelIcon from '#lib/ChannelIcon.svelte';
 	import { displayName } from '#lib/contact.ts';
-	import type { InboxRow } from '#lib/inbox.ts';
+	import { finder } from '#lib/find.svelte.ts';
+	import { SAID, type InboxRow } from '#lib/inbox.ts';
 	import {
 		askAgain,
 		askFind,
@@ -141,8 +142,7 @@
 	});
 
 	const query = $derived(search.trim());
-	const lower = $derived(query.toLowerCase());
-	const digits = $derived(query.replace(/\D/g, ''));
+	const matching = finder(() => search, ['people']);
 
 	/** Chats you already have that match: they open instead of starting anything. */
 	let chats = $state.raw<{ row: InboxRow; name: string }[]>([]);
@@ -164,13 +164,10 @@
 			})
 				.then((found) => {
 					if (stale) return;
-					const q = wanted.toLowerCase();
+					// Those found by who is in them, not by what was said.
 					chats = found.rows
+						.filter((row) => (row.rank ?? 0) < SAID)
 						.map((row) => ({ row, name: chatName(row.conversation) }))
-						.filter(
-							({ row, name }) =>
-								name.toLowerCase().includes(q) || row.conversation.handle?.includes(wanted)
-						)
 						.slice(0, 4);
 				})
 				.catch(() => !stale && (chats = []));
@@ -198,14 +195,13 @@
 
 	/** Saved contacts that match, one row for each network they can be reached on. */
 	const contactRows = $derived.by(() => {
-		if (!lower) return [];
+		const ranks = matching.people;
+		if (!ranks) return [];
 		const rows: { who: Person; there: Choice }[] = [];
-		for (const who of data.people) {
-			if (who.archivedAt) continue;
-			const match =
-				displayName(who).toLowerCase().includes(lower) ||
-				(digits.length >= 4 && who.phones.some((n) => n.value.replace(/\D/g, '').includes(digits)));
-			if (!match) continue;
+		const closest = data.people
+			.filter((who) => !who.archivedAt && ranks.has(who.id))
+			.sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
+		for (const who of closest) {
 			for (const there of channels) {
 				if (scope && there.channel !== scope) continue;
 				if (there.open && addressOf(who, there.channel)) rows.push({ who, there });

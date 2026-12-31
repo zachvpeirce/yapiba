@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { displayName } from '#lib/contact.ts';
 	import { askContact, askLink, askUnlink } from '#lib/messages.svelte.ts';
+	import { finder } from '#lib/find.svelte.ts';
 	import { findContacts } from '#lib/people.ts';
 	import { data, person } from '#lib/store.svelte.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
@@ -18,7 +19,12 @@
 	// Picking someone you already have.
 	let picking = $state(false);
 	let query = $state('');
-	const found = $derived(picking ? findContacts(data.people, query, who.name) : []);
+	const search = finder(() => (picking ? query : ''), ['people']);
+	const found = $derived(
+		picking
+			? findContacts(data.people, query.trim() ? (search.people ?? new Map()) : undefined, who.name)
+			: []
+	);
 
 	function pick(personId: string) {
 		const { identityId } = who;

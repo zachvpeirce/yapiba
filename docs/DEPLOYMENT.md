@@ -41,6 +41,9 @@ The data and a generated secret are in the `data` volume. Keep it.
 
 ## With Postgres
 
+A Postgres server of your own needs a database user that owns the database: the app adds the
+extensions search uses ([SEARCH.md](SEARCH.md)).
+
 ```bash
 cp deploy/postgres.env.example .env
 ```

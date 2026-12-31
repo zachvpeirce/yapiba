@@ -10,7 +10,7 @@
 	import Avatar from '#lib/Avatar.svelte';
 	import { displayName } from '#lib/contact.ts';
 	import { dueState, dueText, isActive, unarchived, urgency, type Snooze } from '#lib/rules.ts';
-	import { nameRank, nameWords, searchTerms, widen } from '#lib/search.ts';
+	import { finder } from '#lib/find.svelte.ts';
 	import { addNote, addTask, data, person, setTaskArchived } from '#lib/store.svelte.ts';
 	import { DUE, TYPE } from '#lib/style.ts';
 	import { sync } from '#lib/sync.svelte.ts';
@@ -29,6 +29,7 @@
 
 	let mode = $state<'jump' | 'task' | 'note'>('jump');
 	let query = $state('');
+	const matching = finder(() => (open ? query : ''), ['people', 'tasks']);
 	let active = $state(0);
 	let dialog = $state<HTMLDialogElement>();
 	let searchInput = $state<HTMLInputElement>();
@@ -181,19 +182,13 @@
 				: [])
 		];
 
-		// Names first, so someone who is only mentioned never pushes them off the list.
-		const fullName = (p: (typeof activePeople)[number]) => `${displayName(p)} ${p.nickname ?? ''}`;
-		const terms = widen(searchTerms(q), nameWords(activePeople.map(fullName)));
-		const rank = (p: (typeof activePeople)[number]) =>
-			nameRank(fullName(p), terms) ??
-			([p.about, p.tier, ...p.labels].some((v) => v.toLowerCase().includes(q)) ? 2 : undefined);
+		// Closest first, so someone who is only mentioned never pushes a name off the list.
+		const ranks = matching.people;
 		const peopleMatches: CommandItem[] = (
 			q
 				? activePeople
-						.map((p) => ({ p, at: rank(p) }))
-						.filter((found) => found.at !== undefined)
-						.sort((a, b) => a.at! - b.at!)
-						.map((found) => found.p)
+						.filter((p) => ranks?.has(p.id))
+						.sort((a, b) => ranks!.get(a.id)! - ranks!.get(b.id)!)
 				: activePeople
 		)
 			.slice(0, q ? 6 : 3)
@@ -209,13 +204,7 @@
 		const taskMatches: CommandItem[] = unarchived(data.tasks, data.people)
 			.filter((t) => isActive(t, now))
 			.sort(urgency(now))
-			.filter(
-				(t) =>
-					!q ||
-					t.title.toLowerCase().includes(q) ||
-					t.reason.toLowerCase().includes(q) ||
-					(t.personId && displayName(person(t.personId)!).toLowerCase().includes(q))
-			)
+			.filter((t) => !q || matching.tasks?.has(t.id))
 			.slice(0, q ? 6 : 3)
 			.map((t) => ({
 				id: `t-${t.id}`,
@@ -288,7 +277,8 @@
 			active = (active - 1 + items.length) % items.length;
 		} else if (event.key === 'Enter' && document.activeElement === searchInput) {
 			event.preventDefault();
-			items[active]?.run();
+			// Not before the words typed are answered: the list is still the last one.
+			if (!matching.waiting) items[active]?.run();
 		}
 	}
 
