@@ -81,7 +81,7 @@ These are used unmodified. Their source is where they are published:
 - cookie@0.7.2 (MIT)
 - cookie@2.0.2 (MIT)
 - cors@2.8.6 (MIT)
-- croner@11.1.0 (MIT)
+- croner@11.2.1 (MIT)
 - cross-spawn@7.1.2 (MIT)
 - debug@4.4.3 (MIT)
 - defu@6.1.7 (MIT)
@@ -1627,7 +1627,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-### croner@11.1.0
+### croner@11.2.1
 
 ````text
 The MIT License (MIT)
