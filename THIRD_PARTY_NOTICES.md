@@ -45,9 +45,9 @@ These are used unmodified. Their source is where they are published:
 - @rolldown/pluginutils@1.1.1 (MIT)
 - @standard-schema/spec@1.1.0 (MIT)
 - @sveltejs/acorn-typescript@1.0.13 (MIT)
-- @sveltejs/adapter-node@6.0.8 (MIT)
-- @sveltejs/adapter-server@0.2.1 (MIT)
-- @sveltejs/kit@3.7.0 (MIT)
+- @sveltejs/adapter-node@6.0.9 (MIT)
+- @sveltejs/adapter-server@0.3.0 (MIT)
+- @sveltejs/kit@3.7.1 (MIT)
 - @sveltejs/vite-plugin-svelte@7.4.0 (MIT)
 - @types/chai@5.2.3 (MIT)
 - @types/deep-eql@4.0.2 (MIT)
@@ -795,7 +795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @sveltejs/adapter-node@6.0.8, @sveltejs/adapter-server@0.2.1, @sveltejs/kit@3.7.0
+### @sveltejs/adapter-node@6.0.9, @sveltejs/adapter-server@0.3.0, @sveltejs/kit@3.7.1
 
 ````text
 Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors)
