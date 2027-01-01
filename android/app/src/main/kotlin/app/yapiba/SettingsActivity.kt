@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.widget.Button
@@ -11,10 +12,12 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.unifiedpush.android.connector.UnifiedPush
 
 /** The address, notifications, and the way to the bridge sign-ins. */
 class SettingsActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var delivery: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +40,8 @@ class SettingsActivity : Activity() {
             if (Store(this).origin != null) Push.turnOn(this) { status.text = it }
         })
         column.addView(status)
+        delivery = button(R.string.push_change) { Push.change(this) { status.text = it } }
+        column.addView(delivery)
         // MATRIX's own page; the sign-in happens there, between the server and the bridge.
         column.addView(button(R.string.bridges) { open("/settings/channels/matrix") })
 
@@ -62,6 +67,7 @@ class SettingsActivity : Activity() {
 
     private fun showStatus() {
         val store = Store(this)
+        showDelivery()
         status.setText(
             when {
                 store.registered -> R.string.push_on
@@ -69,6 +75,14 @@ class SettingsActivity : Activity() {
                 else -> R.string.push_off
             },
         )
+    }
+
+    /** Which way notifications come, and a way to change it, where there is more than one. */
+    private fun showDelivery() {
+        val saved = UnifiedPush.getSavedDistributor(this)
+        val choice = saved != null && UnifiedPush.getDistributors(this).size > 1
+        delivery.visibility = if (choice) View.VISIBLE else View.GONE
+        if (choice) delivery.text = getString(R.string.push_change, Push.name(this, saved!!))
     }
 
     private fun button(label: Int, action: () -> Unit) = Button(this).apply {

@@ -66,6 +66,9 @@
 	const roomy = $derived(page.url.pathname.startsWith(resolve('/people')));
 	/** Beside the context panel the second line is too tight for the "about" line too. */
 	const tight = $derived(ontogglepeek && peekOpen);
+	/** On is a tint here, not solid blue: these sit beside the tabs and should not shout. */
+	const control =
+		'toggle !min-h-8 text-xs aria-pressed:!border-blue-500/40 aria-pressed:!bg-blue-500/12 aria-pressed:!text-blue-700 aria-pressed:!shadow-none pointer-coarse:!min-h-11 dark:aria-pressed:!text-blue-300';
 </script>
 
 <div class="flex items-center gap-2 sm:gap-2.5">
@@ -123,12 +126,17 @@
 
 	<div class="flex shrink-0 items-center gap-1.5">
 		{#if message}
-			<a class="btn-primary !min-h-8 !px-2.5 text-xs max-sm:hidden" href={message}>Message</a>
+			<a
+				class="btn-primary !min-h-8 !px-2.5 text-xs max-sm:hidden pointer-coarse:!min-h-11"
+				href={message}
+			>
+				Message
+			</a>
 		{/if}
 		{#if onaddtask && !who.archivedAt}
 			<button
 				type="button"
-				class="toggle !min-h-8 !px-2 text-xs sm:!px-2.5 pointer-coarse:!min-h-11"
+				class="{control} !px-2 sm:!px-2.5"
 				aria-pressed={addingTask}
 				aria-expanded={addingTask}
 				aria-label="Add a task for {displayName(who)}"
@@ -140,7 +148,7 @@
 			</button>
 		{/if}
 		<nav
-			class="flex shrink-0 rounded-lg border border-hairline bg-slate-100/80 p-0.5 text-center text-xs font-semibold dark:bg-slate-900"
+			class="flex h-8 shrink-0 rounded-lg border border-hairline bg-slate-100/80 p-0.5 text-center text-xs font-semibold dark:bg-slate-900 pointer-coarse:h-11"
 			aria-label="About {displayName(who)}"
 		>
 			{#each tabs as [key, label, href] (key)}
@@ -148,9 +156,9 @@
 					{href}
 					aria-current={tab === key ? 'page' : undefined}
 					class={[
-						'flex items-center justify-center rounded-md px-2.5 py-1 pointer-coarse:min-h-10',
+						'flex items-center justify-center rounded-md px-2.5',
 						tab === key
-							? 'bg-blue-600 text-white shadow-xs'
+							? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-900/10 dark:bg-slate-700/70 dark:text-white dark:ring-0'
 							: 'muted hover:text-slate-900 dark:hover:text-white'
 					]}
 				>
@@ -161,7 +169,7 @@
 		{#if ontogglepeek}
 			<button
 				type="button"
-				class="toggle hidden !min-h-8 !px-2.5 text-xs xl:inline-flex pointer-coarse:!min-h-11"
+				class="{control} hidden !w-8 !px-0 xl:inline-flex pointer-coarse:!w-11"
 				aria-pressed={peekOpen}
 				aria-expanded={peekOpen}
 				aria-label="{peekOpen ? 'Hide' : 'Show'} contact context"
@@ -171,14 +179,13 @@
 				<svg
 					aria-hidden="true"
 					viewBox="0 0 24 24"
-					class="size-3.5 fill-none stroke-current stroke-2"
+					class="size-4 fill-none stroke-current stroke-2"
 					stroke-linecap="round"
 					stroke-linejoin="round"
 				>
 					<rect x="3" y="4" width="18" height="16" rx="2" />
 					<path d="M15 4v16" />
 				</svg>
-				<span>Context</span>
 			</button>
 		{/if}
 	</div>

@@ -1,4 +1,5 @@
 import { setGeneral } from '#lib/general.ts';
+import '#lib/zoneWatch.svelte.ts';
 import type { LayoutLoad } from './$types';
 
 // The screens keep one shared copy of your records. Rendering them on the server would

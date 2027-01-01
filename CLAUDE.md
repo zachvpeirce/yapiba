@@ -76,6 +76,9 @@ Planned, not added: shadcn-svelte.
 - `src/lib/server/setup/`, `routes/setup/`: the first-run wizard; each `server/setup/<area>.ts`
   is one step, picked up by being there
 - `src/lib/server/singleton.ts`: one copy runs the timers
+- `src/lib/ZoneNotice.svelte`, `zoneNotice.ts`: says when this device's clocks differ from the zone
+  in Settings, and offers to switch. It never switches by itself; "Keep" is remembered per device
+  until its zone changes. `zoneWatch.svelte.ts` redraws dates when the zone changes
 - `src/lib/settings.ts` lists the Settings sections; `routes/settings/` holds one folder each
 - `src/lib/plain.ts`: some messages are stored as HTML; anything showing or reading their text
   goes through `plainText`
