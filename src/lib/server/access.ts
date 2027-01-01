@@ -109,7 +109,13 @@ export const SCOPES = [
 	'channels:read', // which channels are on
 	'rules:read', // inspect and dry-run YAML automation rules
 	'rules:propose', // propose new or updated YAML rules (you approve)
-	'rules:write' // create, update, toggle, or delete YAML rules directly
+	'rules:write', // create, update, toggle, or delete YAML rules directly
+	'agents:read', // local agents: prompts, outputs, questions, limits
+	'agents:propose', // propose a new or changed local agent (you approve)
+	'agents:write', // create or change local agents directly
+	'settings:read', // tiers, notification and general preferences
+	'settings:propose', // propose a settings change (you approve)
+	'settings:write' // change those settings directly
 ] as const;
 export type Scope = (typeof SCOPES)[number];
 
@@ -214,6 +220,9 @@ export const ROUTES: Rule[] = [
 	{ path: '/api/providers/*', methods: ['PATCH', 'DELETE', 'POST'], need: 'owner' },
 	{ path: '/api/local-agents', methods: ['GET', 'POST'], need: 'owner' },
 	{ path: '/api/local-agents/*', methods: ['PATCH', 'DELETE', 'POST'], need: 'owner' },
+	// Applying an agent's proposed settings change: the owner's tap, never a token.
+	{ path: '/api/settings', methods: ['GET'], need: 'owner' },
+	{ path: '/api/settings/*', methods: ['POST'], need: 'owner' },
 	{ path: '/api/rules', methods: ['GET', 'POST'], need: 'owner' },
 	{ path: '/api/rules/*', methods: ['GET', 'PATCH', 'DELETE', 'POST'], need: 'owner' },
 	{ path: '/api/audit', methods: ['GET'], need: 'owner' },

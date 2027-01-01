@@ -76,6 +76,19 @@ export const DEFAULT_ALERT_PREFS: AlertPrefs = {
 	birthdays: true
 };
 
+/**
+ * What was changed on the server since this screen last sent its choices, such as by an agent
+ * with `settings:write`. The screen takes those on rather than writing its old ones back.
+ */
+export function changedElsewhere(
+	server: Partial<DevicePrefs>,
+	sent: Partial<DevicePrefs>
+): Partial<DevicePrefs> {
+	return Object.fromEntries(
+		Object.entries(server).filter(([k, v]) => v !== sent[k as keyof DevicePrefs])
+	);
+}
+
 function parseMinutes(hhmm: string): number | undefined {
 	const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
 	if (!m) return undefined;

@@ -19,6 +19,7 @@ import { reloadAutomationSchedule } from '../automations/scheduler.ts';
 import { createRule, listRules, removeRule, RuleError, updateRule } from '../automations/store.ts';
 import { readSoon } from '../beeper/connection.ts';
 import type { BeeperSender } from '../beeper/send.ts';
+import { readProblem } from '../beeper/health.ts';
 import { channelStates } from '../channels.ts';
 import type { Db } from '../db/index.ts';
 import { channelIdentity, conversation } from '../db/schema.ts';
@@ -37,18 +38,11 @@ import {
 } from '../outbox.ts';
 import { Declined, propose } from '../proposals.ts';
 import { load, save } from '../records.ts';
+import { MANAGE_TOOLS } from './manageTools.ts';
+import { Denied, need } from './scope.ts';
 import { NOTICE, outsiderName, untrusted } from './untrusted.ts';
 
-/** The agent's scopes do not allow this. The route turns it into a refusal and an audit row. */
-export class Denied extends Error {
-	constructor(readonly scope: Scope) {
-		super(`This agent may not use ${scope}.`);
-	}
-}
-
-function need(who: Principal, scope: Scope) {
-	if (!hasScope(who, scope)) throw new Denied(scope);
-}
+export { Denied };
 
 const isDev = () => process.env.NODE_ENV !== 'production';
 
@@ -648,7 +642,12 @@ export async function deleteTaskTool(db: Db, who: Principal, input: unknown) {
 /** Which channels are on. A switched-off one is neither read nor sent on, and nothing waits there. */
 export async function listChannelsTool(db: Db, who: Principal, _input: unknown) {
 	need(who, 'channels:read');
-	return { channels: await channelStates(db, who.ownerId) };
+	const { problem, lastReadAt } = await readProblem(db, who.ownerId);
+	return {
+		channels: await channelStates(db, who.ownerId),
+		// Whether messages are coming in, without saying what went wrong.
+		reading: { ok: !problem, ...(lastReadAt && { lastReadAt: iso(lastReadAt) }) }
+	};
 }
 
 // ---- conversations & messages
@@ -1298,7 +1297,8 @@ export const TOOLS = {
 	},
 	list_channels: {
 		scope: 'channels:read',
-		about: 'Which channels are switched on or off. Off means nothing is read from or sent on it.',
+		about:
+			'Which channels are switched on or off, and whether messages are coming in. Off means nothing is read from or sent on it.',
 		input: z.object({}),
 		run: listChannelsTool
 	},
@@ -1411,5 +1411,6 @@ export const TOOLS = {
 		about: 'Delete a YAML automation rule directly.',
 		input: deleteRuleInput,
 		run: deleteRuleTool
-	}
+	},
+	...MANAGE_TOOLS
 } as const;

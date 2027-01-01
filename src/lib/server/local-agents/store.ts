@@ -9,7 +9,8 @@ import {
 	localAgent,
 	type DecisionQuestionDef,
 	type LocalAgentContextConfig,
-	type LocalAgentOutputField
+	type LocalAgentOutputField,
+	type PromptVersion
 } from '../db/schema.ts';
 import { getProviderRow } from './providers.ts';
 
@@ -59,7 +60,23 @@ export type LocalAgentView = {
 	maxTokens: number | null;
 	createdAt: Date;
 	updatedAt: Date;
+	promptHistory: PromptVersion[];
 };
+
+/** How many earlier prompts are kept for one agent. */
+export const KEPT_PROMPTS = 10;
+
+/**
+ * Puts a replaced version first. The newest one the owner wrote is never pushed out, so an agent
+ * cannot bury it by changing the prompt over and over.
+ */
+export function keepPrompt(history: PromptVersion[], replaced: PromptVersion): PromptVersion[] {
+	const all = [replaced, ...history];
+	const kept = all.slice(0, KEPT_PROMPTS);
+	const owners = all.find((v) => v.by === '');
+	if (owners && !kept.includes(owners)) kept[kept.length - 1] = owners;
+	return kept;
+}
 
 export class LocalAgentError extends Error {}
 
@@ -118,7 +135,8 @@ function toView(row: typeof localAgent.$inferSelect): LocalAgentView {
 		temperature: row.temperatureTenths !== null ? row.temperatureTenths / 10 : null,
 		maxTokens: row.maxTokens ?? null,
 		createdAt: row.createdAt,
-		updatedAt: row.updatedAt
+		updatedAt: row.updatedAt,
+		promptHistory: row.promptHistory
 	};
 }
 
@@ -180,7 +198,9 @@ export type LocalAgentInput = {
 export async function createLocalAgent(
 	db: Db,
 	ownerId: string,
-	input: LocalAgentInput
+	input: LocalAgentInput,
+	/** The MCP agent making it; '' when it is the owner. */
+	by = ''
 ): Promise<LocalAgentView> {
 	const name = input.name.trim();
 	if (!NAME_RE.test(name)) throw new LocalAgentError('Give the local agent a short name.');
@@ -205,6 +225,7 @@ export async function createLocalAgent(
 		.values({
 			ownerId,
 			id,
+			promptBy: by,
 			slug,
 			name,
 			description: (input.description ?? '').trim().slice(0, 400),
@@ -237,7 +258,9 @@ export async function updateLocalAgent(
 	db: Db,
 	ownerId: string,
 	id: string,
-	patch: Partial<LocalAgentInput>
+	patch: Partial<LocalAgentInput>,
+	/** The MCP agent changing it; '' when it is the owner. */
+	by = ''
 ): Promise<LocalAgentView | null> {
 	const set: Partial<typeof localAgent.$inferInsert> = { updatedAt: new Date() };
 	if (patch.name !== undefined) {
@@ -283,6 +306,26 @@ export async function updateLocalAgent(
 			typeof patch.maxTokens === 'number'
 				? Math.max(32, Math.min(8192, Math.round(patch.maxTokens)))
 				: null;
+	}
+
+	if (set.systemPrompt !== undefined || set.userPromptTemplate !== undefined) {
+		const [had] = await db
+			.select()
+			.from(localAgent)
+			.where(and(eq(localAgent.ownerId, ownerId), eq(localAgent.id, id)));
+		if (
+			had &&
+			((set.systemPrompt ?? had.systemPrompt) !== had.systemPrompt ||
+				(set.userPromptTemplate ?? had.userPromptTemplate) !== had.userPromptTemplate)
+		) {
+			set.promptBy = by;
+			set.promptHistory = keepPrompt(had.promptHistory, {
+				systemPrompt: had.systemPrompt,
+				userPromptTemplate: had.userPromptTemplate,
+				by: had.promptBy,
+				at: new Date().toISOString()
+			});
+		}
 	}
 
 	const [row] = await db

@@ -24,7 +24,14 @@
 		createdAt: string;
 		lastUsedAt: string | null;
 	};
-	type Event = { id: string; at: string; who: string; action: string; result: string };
+	type Event = {
+		id: string;
+		at: string;
+		who: string;
+		action: string;
+		result: string;
+		detail: { name?: string; changed?: string } | null;
+	};
 
 	type Provider = {
 		id: string;
@@ -128,6 +135,7 @@
 		decisionQuestions: Record<string, DecisionQuestionDef> | null;
 		temperature: number | null;
 		maxTokens: number | null;
+		promptHistory: { systemPrompt: string; userPromptTemplate: string; by: string; at: string }[];
 	};
 
 	const WORDS: Record<string, { group: string; label: string; badge?: 'write' | 'send' }> = {
@@ -165,8 +173,37 @@
 			group: 'Rules',
 			label: 'Create, update, toggle, and delete YAML rules directly',
 			badge: 'write'
+		},
+		'agents:read': { group: 'Local agents', label: 'See local agents and their prompts' },
+		'agents:propose': {
+			group: 'Local agents',
+			label:
+				'Propose new or changed local agents (you approve). With message text, a message could try to steer what is proposed: read it before you Apply'
+		},
+		'agents:write': {
+			group: 'Local agents',
+			label:
+				'Create and change local agents and their prompts directly. With “Read message text”, text in a message could try to rewrite your prompts. If a rule sends what a local agent writes, this changes what is sent, even without “Send”',
+			badge: 'write'
+		},
+		'settings:read': {
+			group: 'Settings',
+			label: 'See tiers, notification and general preferences'
+		},
+		'settings:propose': { group: 'Settings', label: 'Propose settings changes (you approve)' },
+		'settings:write': {
+			group: 'Settings',
+			label:
+				'Change tiers, notification and general preferences directly. A tier change can move people, and with them which rules apply',
+			badge: 'write'
 		}
 	};
+
+	/** Text anyone can send, beside a scope that rewrites instructions. */
+	const steerable = (held: string[]) =>
+		held.includes('agents:write') && held.includes('messages:read');
+	const STEER_WARNING =
+		'This agent reads message text and may change local agents. Text in a message could try to influence a prompt change without you seeing it. Consider “Propose” instead.';
 
 	function pickScopePreset(kind: 'readonly' | 'propose' | 'full') {
 		if (kind === 'readonly') {
@@ -185,7 +222,8 @@
 				'rules:propose'
 			];
 		} else {
-			picked = [...scopes];
+			// Local agents and settings are only ever ticked by hand.
+			picked = scopes.filter((s) => !/^(agents|settings):/.test(s));
 		}
 	}
 
@@ -532,6 +570,16 @@
 		laDecisionYaml = '';
 		laDecisionYamlError = '';
 		laTemp = '0.3';
+	}
+
+	/** The prompt being replaced is kept too, so restoring can itself be undone. */
+	async function restorePrompt(agent: LocalAgent, version: LocalAgent['promptHistory'][number]) {
+		const { systemPrompt, userPromptTemplate } = version;
+		const done = await call(`/api/local-agents/${agent.id}`, 'PATCH', {
+			systemPrompt,
+			userPromptTemplate
+		});
+		if (done) await load();
 	}
 
 	function startEditLocalAgent(a: LocalAgent) {
@@ -1211,6 +1259,38 @@
 					</div>
 				</div>
 
+				{#if agent.promptHistory.length}
+					<details class="border-t border-hairline px-3.5 py-2 text-xs">
+						<summary class="cursor-pointer font-semibold">
+							Earlier prompts ({agent.promptHistory.length})
+						</summary>
+						<ul class="mt-2 space-y-2">
+							{#each agent.promptHistory as version (version.at)}
+								<li class="space-y-1.5 card-subtle p-2.5">
+									<div class="flex flex-wrap items-center gap-2">
+										<span class="muted">
+											Written by {version.by || 'you'} · replaced {when(version.at)}
+										</span>
+										<button
+											type="button"
+											class="ml-auto btn !min-h-7 text-xs"
+											onclick={() => restorePrompt(agent, version)}
+										>
+											Restore
+										</button>
+									</div>
+									{#each [['System prompt', version.systemPrompt], ['Prompt template', version.userPromptTemplate]] as [label, words] (label)}
+										<p class="eyebrow">{label}</p>
+										<pre
+											class="max-h-32 overflow-auto font-mono text-[11px] leading-snug break-words whitespace-pre-wrap">{words ||
+												'(empty)'}</pre>
+									{/each}
+								</li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
+
 				{#if isTesting}
 					<div class="space-y-2.5 border-t border-hairline bg-blue-500/5 px-3.5 py-3 text-xs">
 						<div class="flex flex-wrap items-center gap-2">
@@ -1547,6 +1627,11 @@
 							</fieldset>
 						{/each}
 					</div>
+					{#if steerable(picked)}
+						<p role="alert" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
+							{STEER_WARNING}
+						</p>
+					{/if}
 					<div class="flex justify-end gap-2">
 						<button type="button" class="btn-quiet" onclick={() => (adding = false)}>Cancel</button>
 						<button class="btn-primary" disabled={!name.trim()}>Create agent</button>
@@ -1662,6 +1747,11 @@
 						{/if}
 					</div>
 
+					{#if steerable(agent.scopes)}
+						<p role="alert" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
+							{STEER_WARNING}
+						</p>
+					{/if}
 					<div class="border-t border-hairline pt-3">
 						<div class="flex flex-wrap items-center justify-between gap-2">
 							<span class="eyebrow">Tokens</span>
@@ -1751,6 +1841,11 @@
 						<span class="w-36 shrink-0 muted tabular-nums">{when(event.at)}</span>
 						<span class="font-semibold">{event.who}</span>
 						<span class="font-mono text-[11px] muted">{event.action}</span>
+						{#if event.detail?.changed}
+							<span class="min-w-0 break-words muted">
+								{event.detail.name ? `${event.detail.name}: ` : ''}{event.detail.changed}
+							</span>
+						{/if}
 						{#if event.result !== 'ok'}
 							<span
 								class="ml-auto chip bg-amber-500/15 text-amber-800 ring-1 ring-amber-500/25 ring-inset dark:text-amber-300"

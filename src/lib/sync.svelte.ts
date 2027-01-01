@@ -191,6 +191,18 @@ export async function saveAndRematch(
 	}
 }
 
+/**
+ * Reads everything again after the server changed something itself. Saves what is waiting first,
+ * or the reload would put back what you just did. Left alone if it cannot be saved.
+ */
+export async function reread() {
+	for (let tries = 0; tries < 50 && (busy || pending(data, saved).length); tries++) {
+		await flush();
+		if (busy) await new Promise((done) => setTimeout(done, 100));
+	}
+	if (!busy && !pending(data, saved).length) await invalidateAll();
+}
+
 /** Call once while the root layout is being created. */
 export function autosave() {
 	// Separate watchers so editing a task never re-scans all contacts, and vice versa.

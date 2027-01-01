@@ -200,7 +200,7 @@ export type TaskType = 'reply' | 'follow-up' | 'reach-out' | 'identity' | 'own' 
 export type Proposal = {
 	/** The agent's name, as it was when it asked. */
 	by: string;
-	kind: 'task' | 'note' | 'tier' | 'rule';
+	kind: 'task' | 'note' | 'tier' | 'rule' | 'local-agent' | 'settings';
 	/** A note to add to the person. */
 	note?: string;
 	/** The tier to give the person. */
@@ -208,6 +208,8 @@ export type Proposal = {
 	/** A proposed YAML automation rule (new or edit). */
 	ruleId?: string;
 	ruleYaml?: string;
+	/** A proposed local agent or settings change, as JSON. Checked again when applied. */
+	changeJson?: string;
 };
 
 export type Task = {

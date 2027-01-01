@@ -8,7 +8,9 @@ import { displayName } from '../contact.ts';
 import { isClosed } from '../rules.ts';
 import type { Origin, Person, Priority, Task, Tier } from '../types.ts';
 import type { Db } from './db/index.ts';
+import type { AgentChange } from './local-agents/changes.ts';
 import { load, save } from './records.ts';
+import type { SettingsChange } from './settingsChange.ts';
 
 /** Open proposals one agent may have at once, and all together, so a loop cannot flood the board. */
 export const OPEN_PER_AGENT = 20;
@@ -37,6 +39,8 @@ export type ProposalInput = {
 	| { kind: 'note'; personId: string; note: string }
 	| { kind: 'tier'; personId: string; tier: Tier }
 	| { kind: 'rule'; ruleId?: string; ruleName: string; ruleYaml: string }
+	| { kind: 'local-agent'; agentName: string; change: AgentChange }
+	| { kind: 'settings'; change: SettingsChange }
 );
 
 const idFor = (by: string, key: string) =>
@@ -72,42 +76,52 @@ export async function propose(db: Db, ownerId: string, input: ProposalInput) {
 	};
 	// For a note or a tier the title is ours, so an agent cannot dress a change up as something else.
 	const record: Task =
-		input.kind === 'task'
+		input.kind === 'local-agent' || input.kind === 'settings'
 			? {
 					...base,
-					title: input.title,
-					priority: input.priority,
-					dueOn: input.dueOn,
-					opener: input.opener,
-					proposal: { by: input.by, kind: 'task' }
+					title:
+						input.kind === 'settings'
+							? 'Change settings'
+							: `${input.change.agentId ? 'Change' : 'Add'} local agent “${input.agentName}”`,
+					priority: 'Medium',
+					proposal: { by: input.by, kind: input.kind, changeJson: JSON.stringify(input.change) }
 				}
-			: input.kind === 'note'
+			: input.kind === 'task'
 				? {
 						...base,
-						title: `Add a note to ${name}`,
-						priority: 'Low',
-						proposal: { by: input.by, kind: 'note', note: input.note }
+						title: input.title,
+						priority: input.priority,
+						dueOn: input.dueOn,
+						opener: input.opener,
+						proposal: { by: input.by, kind: 'task' }
 					}
-				: input.kind === 'tier'
+				: input.kind === 'note'
 					? {
 							...base,
-							title: `Move ${name} to ${input.tier}`,
+							title: `Add a note to ${name}`,
 							priority: 'Low',
-							proposal: { by: input.by, kind: 'tier', tier: input.tier }
+							proposal: { by: input.by, kind: 'note', note: input.note }
 						}
-					: {
-							...base,
-							title: input.ruleId
-								? `Update rule “${input.ruleName}”`
-								: `Add rule “${input.ruleName}”`,
-							priority: 'Medium',
-							proposal: {
-								by: input.by,
-								kind: 'rule',
-								ruleId: input.ruleId,
-								ruleYaml: input.ruleYaml
+					: input.kind === 'tier'
+						? {
+								...base,
+								title: `Move ${name} to ${input.tier}`,
+								priority: 'Low',
+								proposal: { by: input.by, kind: 'tier', tier: input.tier }
 							}
-						};
+						: {
+								...base,
+								title: input.ruleId
+									? `Update rule “${input.ruleName}”`
+									: `Add rule “${input.ruleName}”`,
+								priority: 'Medium',
+								proposal: {
+									by: input.by,
+									kind: 'rule',
+									ruleId: input.ruleId,
+									ruleYaml: input.ruleYaml
+								}
+							};
 
 	const [result] = await save(db, ownerId, [{ kind: 'task', version: 0, record }]);
 	if (result.ok) return { id, added: true };

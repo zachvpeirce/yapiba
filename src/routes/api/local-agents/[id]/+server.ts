@@ -8,10 +8,10 @@ import {
 	removeLocalAgent,
 	updateLocalAgent
 } from '#lib/server/local-agents/store.ts';
-import { _localAgentBodySchema } from '../+server.ts';
+import { localAgentBodySchema } from '#lib/server/local-agents/schema.ts';
 import type { RequestHandler } from './$types';
 
-const patchBody = _localAgentBodySchema.partial();
+const patchBody = localAgentBodySchema.partial();
 
 export const PATCH: RequestHandler = async (event) => {
 	const who = requireOwner(event);

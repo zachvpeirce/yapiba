@@ -8,8 +8,8 @@ export type AuditEntry = {
 	action: string;
 	target?: string;
 	result: 'ok' | 'denied' | 'failed';
-	/** Counts and flags only. Never message text, and never a search term. */
-	detail?: Record<string, number | boolean>;
+	/** Counts, flags, and names of agents and settings. Never message text or a search term. */
+	detail?: Record<string, number | boolean | string>;
 };
 
 /** How long the log is kept (user's default, 2026-12-14). It holds no message text. */
