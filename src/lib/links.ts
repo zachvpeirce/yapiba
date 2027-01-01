@@ -10,7 +10,9 @@ export function taskHref(task: Task): string | undefined {
 	if (target.view === 'profile') return resolve('/people/[id]', { id: target.personId });
 	const chat = encodeURIComponent(target.conversationId);
 	// With no contact the chat is its own screen.
-	return `${resolve('/thread/[id]', { id: target.personId ?? target.conversationId })}?chat=${chat}`;
+	const source = task.origin?.messageIds?.[0];
+	const at = source ? `&message=${encodeURIComponent(source)}` : '';
+	return `${resolve('/thread/[id]', { id: target.personId ?? target.conversationId })}?chat=${chat}${at}`;
 }
 
 /** A chat by itself, whoever it is with. A linked one moves to its contact's screen. */

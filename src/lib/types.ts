@@ -158,6 +158,10 @@ export type Origin = {
 	ruleName: string;
 	runId: string;
 	at: Date;
+	/** The message or messages it came from, in the item's chat. None means not known. */
+	messageIds?: string[];
+	/** About the contact, whatever the chat: its chat is only where the source is. */
+	aboutPerson?: boolean;
 };
 
 /** A rule's mark on a chat. `messageAt` is the message it was about. */

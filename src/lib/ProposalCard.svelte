@@ -6,6 +6,7 @@
 	import RichText from '#lib/RichText.svelte';
 	import RuleOrigin from '#lib/RuleOrigin.svelte';
 	import { parseAutomationYaml, summarizeAutomation } from '#lib/automations/index.ts';
+	import { taskHref } from '#lib/links.ts';
 	import { isClosed } from '#lib/rules.ts';
 	import { applyTask, data, setStatus } from '#lib/store.svelte.ts';
 	import { TYPE, TYPE_CHIP } from '#lib/style.ts';
@@ -96,10 +97,21 @@
 			</span>
 		</div>
 
-		{#if compact && task.origin}
-			<div class="mt-1">
-				<RuleOrigin origin={task.origin} ruleId={task.ruleId} verb="Proposed" />
-			</div>
+		<!-- The task panel shows these itself. -->
+		{#if compact || showTitle}
+			{#if task.origin}
+				<div class="mt-1">
+					<RuleOrigin origin={task.origin} ruleId={task.ruleId} verb="Proposed" />
+				</div>
+			{/if}
+			{#if task.conversationId}
+				<a
+					class="mt-1 inline-block text-[11px] font-semibold text-blue-600 underline underline-offset-2 dark:text-blue-400"
+					href={taskHref(task)}
+				>
+					Open chat
+				</a>
+			{/if}
 		{/if}
 
 		{#if showTitle}

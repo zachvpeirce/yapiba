@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { parseAutomationYaml } from './index.ts';
-import { decisionScores, keptOutput } from './runs.ts';
+import { decisionScores, keptOutput, sourceLines } from './runs.ts';
+
+describe('the line a model relied on', () => {
+	it('is taken only when every number is a line it was given', () => {
+		expect(sourceLines(2, 3)).toEqual([2]);
+		expect(sourceLines('#1, 3', 3)).toEqual([1, 3]);
+		expect(sourceLines([3, 3], 3)).toEqual([3]);
+		for (const bad of [
+			0,
+			4,
+			-1,
+			1.5,
+			'4',
+			'1, 9',
+			[1, 9],
+			[],
+			'',
+			'the last one',
+			null,
+			undefined
+		]) {
+			expect(sourceLines(bad, 3)).toBeUndefined();
+		}
+	});
+});
 
 describe('what a run keeps', () => {
 	it('drops the raw reply when it was read into fields, and cuts long text', () => {

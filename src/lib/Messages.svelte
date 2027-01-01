@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { clock } from '#lib/clock.svelte.ts';
@@ -23,6 +23,7 @@
 	import ScheduleBox from '#lib/ScheduleBox.svelte';
 	import SendMenu from '#lib/SendMenu.svelte';
 	import SoloHeader from '#lib/SoloHeader.svelte';
+	import SourceLines from '#lib/SourceLines.svelte';
 	import StatusMark from '#lib/StatusMark.svelte';
 	import TaskPanel from '#lib/TaskPanel.svelte';
 	import VoiceRecorder from '#lib/VoiceRecorder.svelte';
@@ -103,7 +104,8 @@
 
 	const asked = page.url.searchParams.get('chat') ?? '';
 	const screen = untrack(() => groupId ?? id);
-	const before = placeFor(screen).chat;
+	// A link to a message starts afresh, not where you last were.
+	const before = page.url.searchParams.has('message') ? undefined : placeFor(screen).chat;
 
 	const now = $derived(clock.now);
 
@@ -309,12 +311,17 @@
 
 	$effect(() => {
 		if (!groupId && byId.get(asked)?.kind === 'group') {
-			goto(resolve('/group/[id]', { id: asked }), { replaceState: true });
+			goto(`${resolve('/group/[id]', { id: asked })}${page.url.search}`, { replaceState: true });
 		}
 		const linked = solo && person(solo.participantIds[0]);
 		if (solo && linked) {
-			const chat = encodeURIComponent(solo.id);
-			goto(`${resolve('/thread/[id]', { id: linked.id })}?chat=${chat}`, { replaceState: true });
+			// With the rest of the address, so a linked message is still found.
+			goto(
+				`${resolve('/thread/[id]', { id: linked.id })}${page.url.search || `?chat=${encodeURIComponent(solo.id)}`}`,
+				{
+					replaceState: true
+				}
+			);
 		}
 	});
 
@@ -657,6 +664,36 @@
 		clearTimeout(highlightTimer);
 		highlightTimer = setTimeout(() => (highlightedId = null), 1400);
 	}
+
+	/** Brings a linked message into view, loading back to it if need be. */
+	async function reveal(messageId: string) {
+		for (let page = 0; page < 40; page++) {
+			if (shown?.messages.some((m) => m.id === messageId) || !shown?.older) break;
+			const had = shown.messages.length;
+			await loadOlder();
+			if (shown.messages.length === had) break;
+		}
+		await tick();
+		jump(messageId);
+	}
+
+	let wanted = $state<string | null>(null);
+	// Every navigation, so the same link works twice.
+	afterNavigate(() => {
+		wanted = page.url.searchParams.get('message');
+		// It may be on a channel that is filtered out.
+		if (wanted && filter !== 'all') {
+			shown = undefined;
+			filter = 'all';
+		}
+	});
+	$effect(() => {
+		const id = wanted;
+		if (!id || !shown) return;
+		wanted = null;
+		// After the list has settled at its end.
+		untrack(() => tick().then(() => reveal(id)));
+	});
 
 	function attemptFor(to: string, key: string, chosen: File | undefined) {
 		key = `${replyId()}\n${key}`;
@@ -1265,8 +1302,27 @@
 									<RichText text={draft.text} compactUrls />
 								</p>
 								{#if draft.origin}
-									<div class="mt-1.5">
+									<div class="mt-1.5 space-y-1.5">
 										<RuleOrigin origin={draft.origin} ruleId={draft.ruleId} verb="Drafted" />
+										{#if draft.origin.messageIds}
+											<details class="text-xs">
+												<summary class="cursor-pointer muted">What it answers</summary>
+												<div class="mt-1.5 space-y-1.5">
+													<SourceLines
+														conversationId={draft.conversationId}
+														messageIds={draft.origin.messageIds}
+														until={draft.origin.at}
+													/>
+													<button
+														type="button"
+														class="btn-quiet min-h-7 px-2 pointer-coarse:min-h-10"
+														onclick={() => reveal(draft.origin!.messageIds![0])}
+													>
+														Show in chat
+													</button>
+												</div>
+											</details>
+										{/if}
 									</div>
 								{/if}
 								<div

@@ -34,6 +34,7 @@ import {
 	inbox,
 	mark,
 	markSeen,
+	messagesAround,
 	messagesByRef,
 	restoreMarks,
 	setNoReplies,
@@ -98,6 +99,12 @@ const body = z.discriminatedUnion('want', [
 	z.object({
 		want: z.literal('quoted'),
 		refs: z.array(z.object({ conversationId: id, id: z.string().max(500) })).max(500)
+	}),
+	z.object({
+		want: z.literal('around'),
+		conversationId: id,
+		ids: z.array(z.string().max(500)).max(5),
+		until: z.coerce.date()
 	}),
 	z.object({
 		want: z.literal('send'),
@@ -204,6 +211,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	if (asked.want === 'quoted') {
 		return json({ messages: await messagesByRef(db, user.id, asked.refs) });
 	}
+	if (asked.want === 'around') return json(await messagesAround(db, user.id, asked));
 	if (asked.want === 'hasChat') {
 		return json({ has: await hasDirectChat(db, user.id, asked.person) });
 	}

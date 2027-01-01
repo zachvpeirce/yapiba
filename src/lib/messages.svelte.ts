@@ -52,6 +52,10 @@ export const askChat = (query: ChatQuery) => ask<ChatPage>({ want: 'chat', ...qu
 export const askQuoted = (refs: MessageRef[]) =>
 	ask<{ messages: Message[] }>({ want: 'quoted', refs });
 
+/** A chat as it stood when something was made from it. */
+export const askAround = (from: { conversationId: string; ids: string[]; until: Date }) =>
+	ask<{ messages: Message[]; missing: boolean }>({ want: 'around', ...from });
+
 export const askSeen = (targets: { id: string; at: Date }[]) => ask({ want: 'seen', targets });
 
 export const askMark = (action: Mark, targets: { id: string; at: Date }[]) =>

@@ -8,6 +8,7 @@
 	import ProposalCard from '#lib/ProposalCard.svelte';
 	import RichText from '#lib/RichText.svelte';
 	import RuleOrigin from '#lib/RuleOrigin.svelte';
+	import SourceLines from '#lib/SourceLines.svelte';
 	import UndoBar from '#lib/UndoBar.svelte';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
 	import { displayName } from '#lib/contact.ts';
@@ -80,6 +81,12 @@
 		[...stored, ...data.sent.filter((m) => m.conversationId === task?.conversationId)]
 			.filter((m) => !m.reaction)
 			.slice(-3)
+	);
+	/** Made by a rule or an agent: show the chat as it was then, not as it is now. */
+	const madeAt = $derived(
+		task && (task.origin || task.source === 'rule' || task.source === 'agent' || task.proposal)
+			? (task.origin?.at ?? task.since)
+			: undefined
 	);
 	const draft = $derived(data.drafts.find((d) => d.conversationId === task?.conversationId));
 
@@ -494,7 +501,16 @@
 							{/if}
 						</div>
 
-						{#if recent.length}
+						{#if madeAt && task.conversationId}
+							<div class="mt-2.5 border-t border-hairline pt-2.5">
+								<p class="mb-1.5 eyebrow">As it was then</p>
+								<SourceLines
+									conversationId={task.conversationId}
+									messageIds={task.origin?.messageIds}
+									until={madeAt}
+								/>
+							</div>
+						{:else if recent.length}
 							<ul class="mt-2.5 space-y-1.5 border-t border-hairline pt-2.5">
 								{#each recent as m (m.id)}
 									<li class="flex justify-between gap-2 text-xs leading-snug">
@@ -540,7 +556,7 @@
 						{/if}
 
 						{#if href}
-							<a class="mt-3 btn-primary w-full" {href}>
+							<a class="mt-3 btn-primary w-full" {href} onclick={() => dialog?.close()}>
 								{opensChat
 									? `Open ${conversation ? `${conversation.channel} ` : ''}chat`
 									: 'Open profile'} →
