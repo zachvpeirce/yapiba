@@ -19,6 +19,7 @@
 	import PersonHeader from '#lib/PersonHeader.svelte';
 	import QuoteBlock from '#lib/QuoteBlock.svelte';
 	import RichText from '#lib/RichText.svelte';
+	import RuleOrigin from '#lib/RuleOrigin.svelte';
 	import ScheduleBox from '#lib/ScheduleBox.svelte';
 	import SendMenu from '#lib/SendMenu.svelte';
 	import SoloHeader from '#lib/SoloHeader.svelte';
@@ -933,6 +934,12 @@
 					{/each}
 				{/if}
 
+				{#if target?.ruleMark}
+					<div class="mt-1.5">
+						<RuleOrigin origin={target.ruleMark} ruleId={target.ruleMark.ruleId} verb="Flagged" />
+					</div>
+				{/if}
+
 				<!-- Inline quick-add task bar: hidden until + Task is clicked -->
 				{#if who && !who.archivedAt}
 					<div class={addingTask ? 'mt-2' : ''}>
@@ -1257,6 +1264,11 @@
 								<p class="mt-1.5 text-[13.5px] leading-relaxed">
 									<RichText text={draft.text} compactUrls />
 								</p>
+								{#if draft.origin}
+									<div class="mt-1.5">
+										<RuleOrigin origin={draft.origin} ruleId={draft.ruleId} verb="Drafted" />
+									</div>
+								{/if}
 								<div
 									class="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-teal-500/15 pt-2"
 								>

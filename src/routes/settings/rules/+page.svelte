@@ -1,6 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import RunDetails from '#lib/RunDetails.svelte';
+	import { outcomeText } from '#lib/automations/runs.ts';
+	import { outcomeHref } from '#lib/links.ts';
+	import type { RunView } from '#lib/server/automations/store.ts';
 	import CopyButton from '#lib/CopyButton.svelte';
 	import SectionCard from '#lib/SectionCard.svelte';
 	import Switch from '#lib/Switch.svelte';
@@ -27,6 +32,9 @@
 		lastError: string | null;
 	};
 
+	/** As it arrives: dates are text. */
+	type Run = Omit<RunView, 'startedAt' | 'finishedAt'> & { startedAt: string };
+
 	type StepTrace = {
 		index: number;
 		id?: string;
@@ -48,20 +56,6 @@
 		error?: string;
 	};
 
-	type RunRecord = {
-		id: string;
-		triggerKind: string;
-		targetKind: string;
-		targetId: string | null;
-		targetLabel: string | null;
-		status: 'ok' | 'skipped' | 'error' | 'capped';
-		dryRun: boolean;
-		stepsTrace: StepTrace[];
-		error: string | null;
-		startedAt: string;
-		finishedAt: string | null;
-	};
-
 	let rules = $state<Rule[]>([]);
 	let loading = $state(true);
 	let problem = $state('');
@@ -80,7 +74,12 @@
 
 	let runsId = $state<string | null>(null);
 	let runsBusy = $state(false);
-	let runsByRule = $state<Record<string, RunRecord[]>>({});
+	let runsByRule = $state<Record<string, Run[]>>({});
+
+	/** The run opened in full. */
+	let openRunId = $state<string | null>(null);
+	/** Asked for by a link, and since pruned. */
+	let missingRun = $state(false);
 
 	let runningNowId = $state<string | null>(null);
 
@@ -112,7 +111,27 @@
 		if (res) rules = res.rules;
 		loading = false;
 	}
-	onMount(load);
+	onMount(async () => {
+		await load();
+		const rule = rules.find((r) => r.id === page.url.searchParams.get('rule'));
+		const id = page.url.searchParams.get('run');
+		if (!id) return;
+		if (!rule) {
+			missingRun = true;
+			return;
+		}
+		await openRuns(rule);
+		// It may be older than the ones listed.
+		if (!runsByRule[rule.id]?.some((r) => r.id === id)) {
+			const res = await call(`/api/rules/${rule.id}/runs?run=${encodeURIComponent(id)}`);
+			if (res?.run) {
+				runsByRule = { ...runsByRule, [rule.id]: [res.run, ...(runsByRule[rule.id] ?? [])] };
+			} else missingRun = true;
+		}
+		openRunId = id;
+		await tick();
+		document.getElementById(`run-${id}`)?.scrollIntoView({ block: 'center' });
+	});
 
 	function openConfig(rule: Rule) {
 		if (editingId === rule.id) {
@@ -366,6 +385,12 @@ steps:
 		</SectionCard>
 	{/if}
 
+	{#if missingRun}
+		<p role="status" class="card-subtle px-3 py-2 text-xs muted">
+			Those run details are no longer kept. Runs go after 30 days, or with their rule.
+		</p>
+	{/if}
+
 	{#if loading}
 		<div class="card p-6 text-center text-xs muted">Loading rules…</div>
 	{:else}
@@ -538,28 +563,51 @@ steps:
 							{:else if runs.length}
 								<ul class="mt-2 divide-y divide-slate-200/70 dark:divide-slate-800/80">
 									{#each runs as run (run.id)}
-										<li class="py-2">
+										{@const outcomes = run.stepsTrace.flatMap((s) => s.outcomes ?? [])}
+										{@const stopped = run.stepsTrace.find((s) => s.status === 'stopped')}
+										{@const opened = openRunId === run.id}
+										<li class="py-2" id="run-{run.id}">
 											<div class="flex flex-wrap items-center gap-2">
 												<span class="muted tabular-nums">{when(run.startedAt)}</span>
 												<span class="font-semibold">{run.targetLabel || run.triggerKind}</span>
 												<span class="chip ring-1 ring-inset {statusBadge(run.status)}">
 													{run.status}
 												</span>
-												<span class="ml-auto font-mono text-[10px] muted">{run.triggerKind}</span>
+												<button
+													type="button"
+													class="ml-auto toggle !min-h-6 !px-2 text-[11px] pointer-coarse:!min-h-9"
+													aria-expanded={opened}
+													aria-pressed={opened}
+													onclick={() => (openRunId = opened ? null : run.id)}
+												>
+													Details
+												</button>
 											</div>
 											{#if run.error}
 												<p class="mt-1 text-[11px] text-rose-600 dark:text-rose-400">{run.error}</p>
 											{/if}
-											{#if run.stepsTrace.length}
-												<div class="mt-1 flex flex-wrap gap-1">
-													{#each run.stepsTrace as st (st.index)}
-														<span class="pill-clause text-[10px]">
-															{st.action}: {st.status}
-															{#if st.durationMs > 0}({st.durationMs}ms){/if}
-														</span>
+											{#if outcomes.length}
+												<ul class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+													{#each outcomes as o, i (i)}
+														{@const href = outcomeHref(o)}
+														<li class="min-w-0">
+															{#if href}
+																<a
+																	class="font-semibold break-words text-blue-600 underline underline-offset-2 dark:text-blue-400"
+																	{href}
+																>
+																	{outcomeText(o)}{o.label ? `: ${o.label}` : ''}
+																</a>
+															{:else}
+																{outcomeText(o)}
+															{/if}
+														</li>
 													{/each}
-												</div>
+												</ul>
+											{:else if stopped?.summary}
+												<p class="mt-1 text-[11px] muted">{stopped.summary}</p>
 											{/if}
+											{#if opened}<RunDetails {run} />{/if}
 										</li>
 									{/each}
 								</ul>

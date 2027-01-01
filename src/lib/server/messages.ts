@@ -15,7 +15,8 @@ import {
 	or,
 	sql,
 	type SQL,
-	gt
+	gt,
+	asc
 } from 'drizzle-orm';
 import type { ChatPage, InboxPage, InboxQuery, Mark, Marks, Tidy } from '../inbox.ts';
 import { plainText, previewText } from '../plain.ts';
@@ -35,6 +36,7 @@ import {
 	type Receipt,
 	type StoredAttachment
 } from '../types.ts';
+import type { MessageRef } from '../automations/runs.ts';
 import type { Db } from './db/index.ts';
 import {
 	channelIdentity,
@@ -688,6 +690,17 @@ function shape(
 		...(row.priorityAt &&
 			row.lastMessageAt &&
 			row.priorityAt >= row.lastMessageAt && { priority: true }),
+		// Only while it is still about the newest message.
+		...(row.ruleMark &&
+			row.lastMessageAt &&
+			new Date(row.ruleMark.messageAt) >= row.lastMessageAt && {
+				ruleMark: {
+					ruleId: row.ruleMark.ruleId,
+					ruleName: row.ruleMark.ruleName,
+					runId: row.ruleMark.runId,
+					at: new Date(row.ruleMark.at)
+				}
+			}),
 		...(automated && { automated }),
 		flagged: asked,
 		noReplies: row.noReplies,
@@ -984,6 +997,50 @@ export async function chat(db: Db, ownerId: string, query: ChatQuery): Promise<C
 }
 
 /**
+ * The messages behind ids kept by a run or an item, oldest first. One that is gone is left out.
+ * Text is only ever resolved here, for whoever is looking now.
+ */
+export async function messagesByRef(db: Db, ownerId: string, refs: MessageRef[]) {
+	if (!refs.length) return [];
+	const rows = await db
+		.select()
+		.from(message)
+		.where(
+			and(
+				eq(message.ownerId, ownerId),
+				or(
+					...refs.map((r) =>
+						and(eq(message.conversationId, r.conversationId), eq(message.id, r.id))
+					)
+				)
+			)
+		)
+		.orderBy(asc(message.at), asc(message.id));
+	return lines(db, ownerId, rows);
+}
+
+/** Enough of each message to quote it. */
+async function lines(
+	db: Db,
+	ownerId: string,
+	rows: (typeof message.$inferSelect)[]
+): Promise<Message[]> {
+	const sender = await senders(
+		db,
+		ownerId,
+		rows.map((m) => m.senderId)
+	);
+	return rows.map((m) => ({
+		id: m.id,
+		conversationId: m.conversationId,
+		...sender(m.senderId, m.fromMe),
+		text: m.deleted ? '' : plainText(m.text) || attachmentLine(m.attachments),
+		at: m.at,
+		...(m.deleted && { deleted: true })
+	}));
+}
+
+/**
  * What was on screen has been read here, and says which of these chats were unread until now.
  * Telling the message source is for the caller (`syncRead` in `outbox.ts`).
  */
@@ -1059,8 +1116,8 @@ export async function mark(
 		const set = {
 			read: { seenAt: at, markedUnread: false },
 			unread: { markedUnread: true },
-			noReply: { noReplyAt: at, needsReplyAt: null },
-			needsReply: { noReplyAt: null, needsReplyAt: at }
+			noReply: { noReplyAt: at, needsReplyAt: null, ruleMark: null },
+			needsReply: { noReplyAt: null, needsReplyAt: at, ruleMark: null }
 		}[action];
 		await db.update(conversation).set(set).where(one(ownerId, id));
 	}

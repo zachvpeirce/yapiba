@@ -9,6 +9,8 @@ import type {
 	Outgoing,
 	Tidy
 } from './inbox.ts';
+import type { MessageRef } from './automations/runs.ts';
+import type { Message } from './types.ts';
 import type { ChatQuery } from './server/messages.ts';
 
 /** Screens read this to know when to ask again. */
@@ -45,6 +47,10 @@ async function ask<T>(body: object): Promise<T> {
 export const askInbox = (query: InboxQuery) => ask<InboxPage>({ want: 'inbox', ...query });
 
 export const askChat = (query: ChatQuery) => ask<ChatPage>({ want: 'chat', ...query });
+
+/** The messages behind ids a run or an item kept. */
+export const askQuoted = (refs: MessageRef[]) =>
+	ask<{ messages: Message[] }>({ want: 'quoted', refs });
 
 export const askSeen = (targets: { id: string; at: Date }[]) => ask({ want: 'seen', targets });
 

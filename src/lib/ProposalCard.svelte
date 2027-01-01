@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import RichText from '#lib/RichText.svelte';
+	import RuleOrigin from '#lib/RuleOrigin.svelte';
 	import { parseAutomationYaml, summarizeAutomation } from '#lib/automations/index.ts';
 	import { isClosed } from '#lib/rules.ts';
 	import { applyTask, data, setStatus } from '#lib/store.svelte.ts';
@@ -94,6 +95,12 @@
 				Proposed by {proposal.by}
 			</span>
 		</div>
+
+		{#if compact && task.origin}
+			<div class="mt-1">
+				<RuleOrigin origin={task.origin} ruleId={task.ruleId} verb="Proposed" />
+			</div>
+		{/if}
 
 		{#if showTitle}
 			<p class="mt-1.5 text-xs font-bold">{task.title}</p>

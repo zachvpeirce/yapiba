@@ -81,6 +81,7 @@ export const taskSchema = z.object({
 	reason: z.string().max(2000),
 	source: z.enum(['manual', 'rule', 'agent']).optional(),
 	ruleId: id.optional(),
+	origin: z.object({ ruleName: short, runId: id, at: date }).optional(),
 	dedupeKey: short.optional(),
 	assignee: id,
 	priority: z.enum(['High', 'Medium', 'Low']),

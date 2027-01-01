@@ -23,6 +23,12 @@ type Records = {
 	google: boolean;
 };
 
+/** A date in JSON is text. */
+const draftDates = (key: string, value: unknown) =>
+	['at', 'createdAt', 'basedOnMessageAt'].includes(key) && typeof value === 'string'
+		? new Date(value)
+		: value;
+
 /** `message` is only set when something needs saying; `saving`/`savedAt` give quiet save feedback. */
 export const sync = $state({
 	message: '',
@@ -184,8 +190,9 @@ export function autosave() {
 				feed.onmessage = () => {
 					askAgain();
 					fetch('/api/drafts')
-						.then((r) => (r.ok ? r.json() : null))
-						.then((res) => {
+						.then((r) => (r.ok ? r.text() : null))
+						.then((sent) => {
+							const res = sent ? JSON.parse(sent, draftDates) : null;
 							if (res && Array.isArray(res.drafts)) data.drafts = res.drafts;
 						})
 						.catch(() => {});
