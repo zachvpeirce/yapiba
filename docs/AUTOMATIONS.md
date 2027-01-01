@@ -68,6 +68,21 @@ on:
 A task or proposal made from a chat keeps that chat, with or without a contact. Its panel opens it
 with **Open chat**; a sender who has since been linked to a contact is shown as that contact.
 
+Tasks, proposals, suggested drafts and flagged chats say which rule made them and when, with a
+link to the run. Each keeps that itself, so once the run is gone it says the details are no longer
+kept.
+
+## Run details
+
+**Settings → Rules → Runs** lists what each run did, with a link to each item. **Details** shows the
+trigger and target, each step and its condition, decision scores beside the numbers the rule checks
+them against, the agent, model and answer, the messages read, and why it stopped.
+
+A run keeps message ids, never message bodies: the words are looked up when you open it, and are
+gone if the message is. An agent's answer can repeat what was in a message. It is kept with the run,
+cut to 1,000 characters a field and 20 fields, for 30 days or until the rule is removed. Titles,
+descriptions and drafts that an agent wrote stay on their items.
+
 ## Suggested drafts
 
 A chat holds one pending draft from each rule: a newer one replaces it, going by the message each

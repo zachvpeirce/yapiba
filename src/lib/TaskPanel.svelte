@@ -7,6 +7,7 @@
 	import CopyButton from '#lib/CopyButton.svelte';
 	import ProposalCard from '#lib/ProposalCard.svelte';
 	import RichText from '#lib/RichText.svelte';
+	import RuleOrigin from '#lib/RuleOrigin.svelte';
 	import UndoBar from '#lib/UndoBar.svelte';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
 	import { displayName } from '#lib/contact.ts';
@@ -232,6 +233,10 @@
 							It stays hidden while {displayName(who)} is archived too.
 						{/if}
 					</p>
+				{/if}
+
+				{#if task.origin || task.source === 'rule'}
+					<RuleOrigin origin={task.origin} ruleId={task.ruleId} />
 				{/if}
 
 				<!-- Title & Description -->

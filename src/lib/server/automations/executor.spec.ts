@@ -13,7 +13,7 @@ import { ensureUser, load, save } from '../records.ts';
 import { dispatchAutomationEventNow } from './events.ts';
 import { executeRuleSweep } from './executor.ts';
 import { runDuePending } from './pending.ts';
-import { createRule, listRuns } from './store.ts';
+import { createRule, getRun, KEEP_RUN_DAYS, listRuns, pruneOldRuns } from './store.ts';
 
 const OWNER = { id: 'owner-1', name: 'Owner', email: 'owner@example.com' };
 
@@ -494,6 +494,25 @@ steps:
 			expect(t.conversationId).toBe('stranger');
 			expect(t.personId).toBeUndefined();
 		}
+
+		// The run says what it made, and each item points back to it.
+		const [run] = await listRuns(db, OWNER.id, rule.id);
+		expect(run.reason).toContain('Scheduled sweep');
+		const made = run.stepsTrace.flatMap((s) => s.outcomes ?? []);
+		expect(made.map((o) => [o.kind, o.what])).toEqual([
+			['task', 'created'],
+			['proposal', 'created']
+		]);
+		expect(made.map((o) => o.taskId).sort()).toEqual(tasks.map((t) => t.id).sort());
+		for (const t of tasks) {
+			expect(t.origin).toMatchObject({ ruleName: 'Enquiries', runId: run.id });
+		}
+
+		// A pruned run leaves the item with its rule's name.
+		await pruneOldRuns(db, new Date(Date.now() + (KEEP_RUN_DAYS + 1) * 86_400_000));
+		expect(await getRun(db, OWNER.id, rule.id, run.id)).toBeNull();
+		const after = await load(db, OWNER.id);
+		expect(after.tasks[0].origin).toMatchObject({ ruleName: 'Enquiries', runId: run.id });
 	});
 });
 

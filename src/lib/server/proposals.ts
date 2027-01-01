@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { displayName } from '../contact.ts';
 import { isClosed } from '../rules.ts';
-import type { Person, Priority, Task, Tier } from '../types.ts';
+import type { Origin, Person, Priority, Task, Tier } from '../types.ts';
 import type { Db } from './db/index.ts';
 import { load, save } from './records.ts';
 
@@ -23,6 +23,8 @@ export type ProposalInput = {
 	reason: string;
 	/** The chat it came from, so it can be opened from the proposal. */
 	conversationId?: string;
+	/** Set when a rule proposed it. */
+	madeBy?: { ruleId: string; origin: Origin };
 } & (
 	| {
 			kind: 'task';
@@ -62,6 +64,7 @@ export async function propose(db: Db, ownerId: string, input: ProposalInput) {
 		type: 'proposal' as const,
 		personId: who?.id,
 		conversationId: input.conversationId,
+		...input.madeBy,
 		reason: input.reason,
 		assignee: 'me',
 		since: new Date(),

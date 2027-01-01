@@ -49,6 +49,8 @@ export type AugmentedBundle = {
 	conversation?: Record<string, unknown>;
 	messages: { from: string; at: string; text?: string; attachments?: string[] }[];
 	tasks: { id: string; type: string; priority: string; status: string; title: string }[];
+	/** The messages whose text is in `messages`, in the same order. */
+	read: { conversationId: string; id: string; at: Date }[];
 	/** Finished or declined this week, so an agent does not suggest the same thing again. */
 	recentlyClosed: { title: string }[];
 	renderedMessages: string;
@@ -66,6 +68,8 @@ export type LocalAgentRunResult = {
 	/** For prompt agents: `{ text, ...parsedJson }`. For decision agents: probabilities map. */
 	output: Record<string, unknown>;
 	rawText?: string;
+	/** What it was given to read, oldest first. */
+	read?: AugmentedBundle['read'];
 	usage?: { promptTokens?: number; completionTokens?: number };
 };
 
@@ -118,6 +122,7 @@ export async function buildAugmentedBundle(
 
 	let conversationMeta: Record<string, unknown> | undefined;
 	const messageRows: { from: string; at: string; text?: string; attachments?: string[] }[] = [];
+	const read: AugmentedBundle['read'] = [];
 	const chatMessagesForState: ChatMessage[] = [];
 	let chatChannel = '';
 	let hasUntrustedText = false;
@@ -167,6 +172,9 @@ export async function buildAugmentedBundle(
 							(m.senderName ? outsiderName(m.senderName, 80) : 'Unknown'));
 				const safeText = canReadText && !m.deleted ? untrusted(m.text, 1200) : undefined;
 				if (safeText) hasUntrustedText = true;
+				if (canReadText) {
+					read.push({ conversationId: m.conversationId, id: m.id, at: m.at });
+				}
 				messageRows.push({
 					from,
 					at: m.at.toISOString(),
@@ -290,6 +298,7 @@ export async function buildAugmentedBundle(
 		person: personView,
 		conversation: conversationMeta,
 		messages: messageRows,
+		read,
 		tasks: taskViews,
 		recentlyClosed,
 		renderedMessages,
@@ -402,7 +411,8 @@ export async function runLocalAgent(
 				kind: 'decision',
 				model: model || provider.kind,
 				durationMs: res.durationMs,
-				output: res.output
+				output: res.output,
+				...(bundle.read.length && { read: bundle.read })
 			};
 		}
 
@@ -524,6 +534,7 @@ export async function runLocalAgent(
 			durationMs,
 			output,
 			rawText,
+			...(bundle.read.length && { read: bundle.read }),
 			usage: completion.usage
 				? {
 						promptTokens: completion.usage.prompt_tokens,
