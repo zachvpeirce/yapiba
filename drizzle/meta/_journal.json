@@ -71,6 +71,13 @@
       "when": 1798514975220,
       "tag": "0009_spooky_young_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798763593756,
+      "tag": "0010_sloppy_purple_man",
+      "breakpoints": true
     }
   ]
 }

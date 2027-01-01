@@ -8,6 +8,7 @@ import { resolve } from '$app/paths';
 import {
 	DEFAULT_ALERT_PREFS,
 	detectNewIncoming,
+	changedElsewhere,
 	devicePrefs,
 	shouldAlert,
 	type AlertPrefs,
@@ -465,11 +466,25 @@ export async function refreshPush() {
 				await register(subscription);
 				push.devices = (await ask<Listing>('/api/push')).devices;
 			}
+			adoptPushPrefs();
 			await syncPushPrefs();
 		}
 	} catch {
 		// Offline: the next visit looks again.
 	}
+}
+
+/** Takes on choices changed for this device since it last sent its own. */
+function adoptPushPrefs() {
+	const server = push.devices.find((d) => d.id === push.id)?.prefs;
+	const sent = stored(PUSH_PREFS);
+	if (!server || !sent) return;
+	const had = JSON.parse(sent);
+	const changed = changedElsewhere(server, had);
+	if (!Object.keys(changed).length) return;
+	Object.assign(alertPrefs, changed);
+	saveAlertPrefs();
+	localStorage.setItem(PUSH_PREFS, JSON.stringify({ ...had, ...changed }));
 }
 
 /** Sends this screen's choices when they differ from what was last sent. */

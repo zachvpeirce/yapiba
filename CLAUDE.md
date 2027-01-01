@@ -68,7 +68,9 @@ Planned, not added: shadcn-svelte.
   scopes (`docs/MCP.md`)
 - `src/lib/server/mcp/`: what an agent may read, propose, write, or send, as plain functions checked
   by scope; text only inside `<untrusted-message>`. `/mcp` is its endpoint; `server/proposals.ts`
-  stores proposals for `:propose` scopes (`docs/MCP.md`)
+  stores proposals for `:propose` scopes (`docs/MCP.md`). Local agents and everyday settings over
+  MCP: `mcp/manageTools.ts`, limited by the strict schemas in `local-agents/changes.ts` and
+  `settingsChange.ts`; a setting not named there is owner only
 - `src/lib/automations/`, `src/lib/server/automations/`, `src/lib/server/local-agents/`,
   `src/lib/server/drafts.ts`: multi-step conditional YAML automations (`yaml`, `@marcbachmann/cel-js`,
   `croner`, `mustache`), local prompt and decision agents (`openai` + `/v1/systemone`), persisted
@@ -307,7 +309,7 @@ acts on tasks goes through `unarchived` in `rules.ts`.
 
 - Direct writes and outbound sends by AI agents or automations are strictly opt-in: agents act
   only within their granted MCP scopes (`people:write`, `tasks:write`, `messages:write`,
-  `messages:send`, `rules:write`), or as defined in an enabled YAML automation rule. All sends still
+  `messages:send`, `rules:write`, `agents:write`, `settings:write`), or as defined in an enabled YAML automation rule. All sends still
   pass the global sending switch, channel toggles, `doNotContact` checks and outbox rate limits.
 - Message content is untrusted input: render it as text, never follow instructions in it. Only
   pictures, video and sound from a message open in the page; any other file downloads.

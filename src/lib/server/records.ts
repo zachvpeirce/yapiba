@@ -95,11 +95,12 @@ export const taskSchema = z.object({
 	proposal: z
 		.object({
 			by: short,
-			kind: z.enum(['task', 'note', 'tier', 'rule']),
+			kind: z.enum(['task', 'note', 'tier', 'rule', 'local-agent', 'settings']),
 			note: z.string().max(2000).optional(),
 			tier: z.string().max(40).optional(),
 			ruleId: id.optional(),
-			ruleYaml: z.string().max(20_000).optional()
+			ruleYaml: z.string().max(20_000).optional(),
+			changeJson: z.string().max(200_000).optional()
 		})
 		.optional()
 }) satisfies z.ZodType<Task>;

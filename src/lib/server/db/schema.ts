@@ -490,8 +490,8 @@ export const auditEvent = pgTable(
 		action: text('action').notNull(),
 		target: text('target'),
 		result: text('result').notNull(),
-		/** Counts and flags only. Never message text. */
-		detail: jsonb('detail').$type<Record<string, number | boolean>>()
+		/** Counts, flags, and names of agents and settings. Never message text. */
+		detail: jsonb('detail').$type<Record<string, number | boolean | string>>()
 	},
 	(t) => [index('audit_event_owner_at').on(t.ownerId, t.at)]
 );
@@ -621,6 +621,15 @@ export const modelProvider = pgTable(
 	(t) => [primaryKey({ columns: [t.ownerId, t.id] })]
 );
 
+export type PromptVersion = {
+	systemPrompt: string;
+	userPromptTemplate: string;
+	/** Who wrote this version: '' is the owner, otherwise an MCP agent's name. */
+	by: string;
+	/** When it was replaced, as an ISO time. */
+	at: string;
+};
+
 export const localAgent = pgTable(
 	'local_agent',
 	{
@@ -648,6 +657,10 @@ export const localAgent = pgTable(
 		/** Stored in tenths (e.g. 2 => 0.2) to avoid float precision surprises across drivers. */
 		temperatureTenths: integer('temperature_tenths'),
 		maxTokens: integer('max_tokens'),
+		/** Who wrote the prompts in use: '' is the owner, otherwise an MCP agent's name. */
+		promptBy: text('prompt_by').notNull().default(''),
+		/** Earlier prompts, newest first, so the owner can put one back. */
+		promptHistory: jsonb('prompt_history').$type<PromptVersion[]>().notNull().default([]),
 		...stamps()
 	},
 	(t) => [

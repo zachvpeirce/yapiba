@@ -25,7 +25,9 @@ export function buildServer(db: Db, who: Principal): McpServer {
 			name,
 			{
 				description: tool.about,
-				inputSchema: (tool.input as ZodObject).shape,
+				// The whole schema, not its shape: a strict one then refuses a field it does not
+				// name instead of dropping it and reporting success.
+				inputSchema: tool.input as ZodObject,
 				annotations: {
 					readOnlyHint: !('write' in tool),
 					destructiveHint: 'destructive' in tool && !!tool.destructive,

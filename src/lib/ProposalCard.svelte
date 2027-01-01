@@ -3,10 +3,12 @@
 	Nothing changes until the user taps Apply; Decline closes it as "won't do". Both offer Undo.
 -->
 <script lang="ts">
+	import ProposedChange from '#lib/ProposedChange.svelte';
 	import RichText from '#lib/RichText.svelte';
 	import { parseAutomationYaml, summarizeAutomation } from '#lib/automations/index.ts';
 	import { isClosed } from '#lib/rules.ts';
 	import { applyTask, data, setStatus } from '#lib/store.svelte.ts';
+	import { reread } from '#lib/sync.svelte.ts';
 	import { TYPE, TYPE_CHIP } from '#lib/style.ts';
 	import type { Person, Task } from '#lib/types.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
@@ -31,8 +33,62 @@
 	);
 	let applyingRule = $state(false);
 	let ruleError = $state('');
+	/** The before and after is on screen. */
+	let seen = $state(false);
+	const change = $derived(
+		(proposal?.kind === 'local-agent' || proposal?.kind === 'settings') && proposal.changeJson
+			? { kind: proposal.kind, json: proposal.changeJson }
+			: undefined
+	);
+
+	const send = (path: string, method: string, body?: object) =>
+		fetch(path, {
+			method,
+			headers: body ? { 'content-type': 'application/json' } : undefined,
+			body: body ? JSON.stringify(body) : undefined
+		});
+
+	/** A local agent or settings change is made by the server, which checks it again. */
+	async function applyChange(kind: 'local-agent' | 'settings', json: string) {
+		applyingRule = true;
+		ruleError = '';
+		try {
+			const by = proposal!.by;
+			const proposed = JSON.parse(json);
+			const res =
+				kind === 'settings'
+					? await send('/api/settings/apply', 'POST', proposed)
+					: await send('/api/local-agents/apply', 'POST', { change: proposed, by });
+			const answer = await res.json().catch(() => null);
+			if (!res.ok) {
+				ruleError = answer?.message || 'Could not apply it. Nothing was changed.';
+				return;
+			}
+			const undo =
+				kind === 'settings'
+					? answer.undo && (() => send('/api/settings/apply', 'POST', answer.undo))
+					: proposed.agentId
+						? answer.undo &&
+							(() => send('/api/local-agents/apply', 'POST', { change: answer.undo }))
+						: () => send(`/api/local-agents/${answer.id}`, 'DELETE');
+			const before = { status: task.status, snoozedUntil: task.snoozedUntil };
+			const id = task.id;
+			setStatus(id, 'done');
+			if (undo)
+				offerUndo('Applied', () => {
+					const found = data.tasks.find((t) => t.id === id);
+					if (found) Object.assign(found, before);
+					void undo().then(reread);
+				});
+			ondone?.();
+			await reread();
+		} finally {
+			applyingRule = false;
+		}
+	}
 
 	async function apply() {
+		if (change) return applyChange(change.kind, change.json);
 		if (proposal?.kind === 'rule' && proposal.ruleYaml) {
 			applyingRule = true;
 			ruleError = '';
@@ -145,6 +201,13 @@
 				{/if}
 				<pre
 					class="mt-1.5 max-h-40 overflow-auto rounded-md border border-hairline bg-slate-50 p-2 font-mono text-[11px] leading-snug dark:bg-slate-950/70">{proposal.ruleYaml}</pre>
+			{:else if change}
+				<ProposedChange
+					kind={change.kind}
+					changeJson={change.json}
+					open={!isClosed(task)}
+					onready={(ready) => (seen = ready)}
+				/>
 			{:else}
 				<span class="block text-[10px] font-bold tracking-wider muted uppercase">New task</span>
 				<p class="mt-1 leading-snug">Becomes a task of yours.</p>
@@ -164,7 +227,7 @@
 				<button
 					type="button"
 					class="btn-primary min-h-7 pointer-coarse:min-h-10"
-					disabled={applyingRule}
+					disabled={applyingRule || (!!change && !seen)}
 					onclick={apply}
 				>
 					{applyingRule ? 'Applying…' : '✓ Apply'}

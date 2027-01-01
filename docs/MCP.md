@@ -6,8 +6,10 @@ tiers, linked handles). It never talks to Beeper and never holds a Beeper token.
 
 An agent can **read**, **propose**, **write**, or **send** strictly according to the scopes the
 owner grants it in **Settings → Agents**. New agents start with read-only scopes by default; direct
-writes (`people:write`, `tasks:write`, `messages:write`, `rules:write`) and outbound sending
-(`messages:send`) are opt-in per agent.
+writes (`people:write`, `tasks:write`, `messages:write`, `rules:write`, `agents:write`,
+`settings:write`) and outbound sending (`messages:send`) are opt-in per agent. Every `agents:` and
+`settings:` scope is off until the owner ticks it: no existing agent or token gains one, and the
+screen's presets leave them out.
 
 ## Connecting an agent
 
@@ -80,12 +82,84 @@ An agent is shown only the tools its scopes allow. With none, it sees `whoami`.
 | words in the two above, and `search`                                               | `messages:read`  | message text, marked untrusted. Off by default                                             |
 | `save_draft`, `update_conversation`                                                | `messages:write` | save a suggested reply draft or update conversation unread/needs-reply/urgency state       |
 | `send_message`, `schedule_message`, `cancel_scheduled_message`, `react_to_message` | `messages:send`  | send, schedule, cancel, or react to messages via `outbox.ts` guards (`doNotContact` safe)  |
-| `list_channels`                                                                    | `channels:read`  | which channels are on. Off means nothing is read or sent there, and nothing waits          |
+| `list_channels`                                                                    | `channels:read`  | which channels are on, and whether messages are coming in. Off means nothing goes there    |
 | `list_rules`, `dry_run_rule`                                                       | `rules:read`     | inspect YAML automation rules and dry-run them without side effects                        |
+| `list_rule_runs`                                                                   | `rules:read`     | one rule's last runs: when and how each step ended. Names and words need more, see below   |
 | `propose_rule`                                                                     | `rules:propose`  | propose a new or edited YAML rule (lands on `/tasks` for 1-tap human Apply)                |
 | `create_rule`, `update_rule`, `delete_rule`                                        | `rules:write`    | create, update, enable/disable, or delete YAML automation rules directly                   |
 
 Pages are at most 50 (20 by default) and carry a `next` cursor: an ISO time and an id.
+
+## Local agents
+
+| Tool                                       | Scope            | Gives                                                                               |
+| ------------------------------------------ | ---------------- | ----------------------------------------------------------------------------------- |
+| `list_local_agents`, `get_local_agent`     | `agents:read`    | agents with their prompts and limits; ids, names and models of the endpoints in use |
+| `propose_local_agent`                      | `agents:propose` | a new agent or a change, on `/tasks`, with a before and after, for 1-tap Apply      |
+| `create_local_agent`, `update_local_agent` | `agents:write`   | create or change directly                                                           |
+
+- **Editable:** name, description, system prompt, prompt template, output mode and fields,
+  decision questions, temperature, max tokens, enabled, and the context limits (`notesLimit`,
+  `messagesLimit`).
+- **Set only when an agent is new:** kind, slug, endpoint, model and read scopes. The endpoint must
+  be one that is set up and switched on; the model must be its default or one an agent already uses
+  there. The read scopes are none unless asked for, and never more than the calling token holds. An
+  external endpoint that is not allowed private text cannot be given message text or notes.
+- **Changing directly** also needs every read scope the target agent has. Its prompt decides where
+  what it reads ends up, so a token without `messages:read` cannot rewrite an agent that has it. It
+  can still propose a change, which the owner reads first.
+- **Never over MCP:** an existing agent's scopes, endpoint, model, kind, slug, decision preset and
+  context switches; deleting an agent; endpoints, their addresses, keys and "allow private text
+  externally".
+- A replaced prompt is kept (the last 10, and always the newest one the owner wrote). Restore it
+  under the agent in **Settings → Agents**.
+
+**A message can try to steer a prompt.** An agent holding both `agents:write` and `messages:read`
+reads text anyone can send, and that text could try to talk it into rewriting your prompts.
+Settings warns when both are ticked. Prefer `agents:propose`.
+
+## Settings
+
+| Tool               | Scope              | Gives                                            |
+| ------------------ | ------------------ | ------------------------------------------------ |
+| `get_settings`     | `settings:read`    | the settings in the first table                  |
+| `propose_settings` | `settings:propose` | a change, on `/tasks`, with a before and after   |
+| `update_settings`  | `settings:write`   | change directly, checked as the screens check it |
+
+### In the `settings:` group
+
+| Group         | Setting                                                                              |
+| ------------- | ------------------------------------------------------------------------------------ |
+| Tiers         | each tier's name, meaning, colour and "Hide Never needs a reply button"; their order |
+| Tiers         | tier for imported contacts; tier for contacts you add; where renamed or removed go   |
+| General       | time zone; phone country; calm counts; open the app on; vary the send time           |
+| Notifications | for each registered device: alert on (priority, direct, all); include unlinked       |
+| Notifications | quiet hours on, from, until; show message preview                                    |
+| Notifications | unsent scheduled messages; tasks due; snoozes ending; birthdays                      |
+
+`tiers` is sent as the whole list, with `moves` for any tier renamed or removed. As on the screen,
+that moves people, waiting proposals and rules along, so merging two tiers can change whom a rule
+acts on, including a rule that sends. There is no Undo for a change with `moves`.
+
+A device's own screen takes on a change made here at its next visit.
+
+### Owner only
+
+Anything not in the table above, including:
+
+| Screen        | Setting                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------- |
+| General       | sync read status (it writes to the message source); backup download and restore         |
+| Notifications | sound, tone, desktop alerts, tab title and style (kept in the browser); adding, naming, |
+|               | removing and signing out devices; test alerts; push keys                                |
+| Channels      | channel switches; the sending toggle; message source; Beeper and Matrix connections     |
+| Contacts      | Google Contacts and CardDAV connections and sync; vCard import and export               |
+| Agents        | MCP agents, tokens, scopes and connections; the audit log; model endpoints and keys;    |
+|               | what the local agents section above lists as never or new only                          |
+| Security      | sign-in, password, sign out everywhere                                                  |
+| Setup         | every step of the wizard                                                                |
+
+Rules are covered by their own `rules:` scopes.
 
 ## Text from other people is untrusted
 
@@ -97,6 +171,13 @@ back returns no text. A linked contact is shown by your own name for them; anyon
 marked, and a bare number or username is shown as "Unknown". Phone numbers and addresses inside a
 name or title become `[number]` and `[address]`. Message text is never logged.
 
+## Rule run history
+
+`list_rule_runs` gives times, trigger, status and each step's action. Who a run was about is added
+only with the scope that shows that name (`people:read`, `messages:meta` for a chat). A step's
+summary and error can repeat a message, a note or a model's answer, so they need both
+`messages:read` and `people:notes`, and are marked untrusted. Runs are kept 30 days.
+
 ## Proposals
 
 `propose_task`, `propose_note` and `propose_tier` change nothing. Each adds a task of type "Proposed"
@@ -105,7 +186,9 @@ so an agent cannot dress a change up as something else.
 
 The user opens it and taps **Apply** (the change is made by their own screen and saved like any edit
 of theirs; a note is marked "suggested by <agent>, you approved") or **Decline** (Won't do). Undo
-removes only what Apply added. There is no server route that applies a proposal, so no token can.
+removes only what Apply added. No token can apply a proposal: a local agent or settings change is
+applied by owner-only routes (`/api/local-agents/apply`, `/api/settings/apply`), which check it
+again, and the rest by the screen.
 
 Each agent may have 20 open proposals, and the board 100 in all; past that a proposal is declined with
 a reason. A `key` makes a retry safe: the same key from the same agent adds one proposal, not two.
@@ -113,8 +196,9 @@ Suggested replies are not built.
 
 ## The audit log
 
-Every tool call is recorded with who, which tool and the result (`ok`, `denied`, `failed`), and
-nothing else: no words, no search terms, no token. The owner reads it in Settings, and it is kept 180
+Every tool call is recorded with who, which tool and the result (`ok`, `denied`, `failed`). A
+change to a local agent or a setting adds a line with the agent's name and which fields changed,
+never their values. No words, search terms or tokens are recorded. The owner reads it in Settings, and it is kept 180
 days. An agent turned off, revoked or past its expiry is refused before it reaches a tool.
 
 ## Where it lives
