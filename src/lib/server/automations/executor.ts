@@ -22,7 +22,12 @@ import {
 	type AutomationStep,
 	type AutomationTrigger
 } from '../../automations/index.ts';
-import { decisionScores, keptOutput, type RunOutcome } from '../../automations/runs.ts';
+import {
+	decisionScores,
+	keptOutput,
+	type MessageRef,
+	type RunOutcome
+} from '../../automations/runs.ts';
 import { displayName } from '../../contact.ts';
 import { nextBirthday } from '../../people.ts';
 import { dayKey, isClosed, isSnoozed, morningOf, snoozeTime, unarchived } from '../../rules.ts';
@@ -442,6 +447,49 @@ async function runStepsForTarget(
 	// Known before the run is recorded, so what it makes can point to it.
 	const runId = crypto.randomUUID();
 	const origin = { ruleName: config.name, runId, at: opts.now };
+	/** What each agent step said it relied on, by step id. Empty when it did not say. */
+	const named = new Map<string, MessageRef[]>();
+
+	/** The message that set the rule off, when it is one that is stored. */
+	const setOff = async (): Promise<MessageRef[]> => {
+		if (!target.message || !target.conversation) return [];
+		const [stored] = await db
+			.select({ id: messageTable.id })
+			.from(messageTable)
+			.where(
+				and(
+					eq(messageTable.ownerId, ownerId),
+					eq(messageTable.conversationId, target.conversation.id),
+					eq(messageTable.id, target.message.id)
+				)
+			);
+		// A message just sent, or a stand-in for trying a rule, has no row under this id.
+		return stored ? [{ conversationId: target.conversation.id, id: stored.id }] : [];
+	};
+
+	/**
+	 * Where an item came from. One worded by an agent has only the lines that agent named, if any;
+	 * one worded by the rule has the message that set it off.
+	 */
+	const sourceOf = async (...templates: (string | null | undefined)[]) => {
+		const used = templates.flatMap((t) =>
+			[...(t ?? '').matchAll(/\bsteps\.(\w+)/g)].map((m) => m[1]).filter((id) => named.has(id))
+		);
+		const refs = used.length ? used.flatMap((id) => named.get(id)!) : await setOff();
+		const conversationId = target.conversation?.id ?? refs[0]?.conversationId;
+		const ids = [
+			...new Set(refs.filter((r) => r.conversationId === conversationId).map((r) => r.id))
+		].slice(0, 5);
+		return {
+			conversationId,
+			origin: {
+				...origin,
+				...(ids.length && { messageIds: ids }),
+				// The chat is only where the source is: the item is still about the person.
+				...(ids.length && target.person && !target.conversation && { aboutPerson: true })
+			}
+		};
+	};
 	/** By place in the trace: the condition a step ran, or was skipped, on. */
 	const conditions = new Map<number, string>();
 	let current: { index: number; step: AutomationStep } | undefined;
@@ -636,7 +684,10 @@ async function runStepsForTarget(
 					},
 					{ fetchImpl: opts.fetchImpl, now: opts.now }
 				);
-				if (step.id) stepsState[step.id] = res.output;
+				if (step.id) {
+					stepsState[step.id] = res.output;
+					if (step.action === 'agent.run') named.set(step.id, res.source ?? []);
+				}
 				const summary =
 					step.action === 'decision.ask'
 						? `${res.agentName}: ${Object.entries(res.output)
@@ -733,17 +784,18 @@ async function runStepsForTarget(
 					continue;
 				}
 
+				const from = await sourceOf(step.title, step.reason, step.opener);
 				const id = dedupeKey ? deterministicTaskId(dedupeKey) : `rule-${crypto.randomUUID()}`;
 				const record: Task = {
 					id,
 					type: step.taskType,
 					personId: target.person?.id,
-					conversationId: target.conversation?.id,
+					conversationId: from.conversationId,
 					title,
 					reason,
 					source: 'rule',
 					ruleId,
-					origin,
+					origin: from.origin,
 					dedupeKey,
 					assignee: step.assignee,
 					priority: step.priority,
@@ -907,7 +959,8 @@ async function runStepsForTarget(
 					const dedupeKey = computeDedupeKey(ruleId, config, step.dedupeKey, target, ctx, opts.now);
 					const by = `Rule: ${config.name}`;
 					let preview = '';
-					const madeBy = { ruleId, origin };
+					const from = await sourceOf(step.title, step.reason, step.opener, step.note, step.tier);
+					const madeBy = { ruleId, origin: from.origin };
 					let outcomes: RunOutcome[] = [];
 					const proposed = (res: { id: string; added: boolean }, label: string) => {
 						if (step.id) stepsState[step.id] = res;
@@ -936,7 +989,7 @@ async function runStepsForTarget(
 									madeBy,
 									key: dedupeKey,
 									reason,
-									conversationId: target.conversation?.id,
+									conversationId: from.conversationId,
 									title,
 									personId: target.person?.id,
 									priority: step.priority,
@@ -957,7 +1010,7 @@ async function runStepsForTarget(
 								madeBy,
 								key: dedupeKey,
 								reason,
-								conversationId: target.conversation?.id,
+								conversationId: from.conversationId,
 								personId: target.person.id,
 								note
 							});
@@ -989,7 +1042,7 @@ async function runStepsForTarget(
 								madeBy,
 								key: dedupeKey,
 								reason,
-								conversationId: target.conversation?.id,
+								conversationId: from.conversationId,
 								personId: target.person.id,
 								tier
 							});
@@ -1045,6 +1098,7 @@ async function runStepsForTarget(
 				}
 				const text = renderTemplate(step.text, ctx).trim();
 				const why = renderTemplate(step.why, ctx).trim() || `Suggested by rule “${config.name}”`;
+				const from = await sourceOf(step.text, step.why);
 				const dedupeKey = computeDedupeKey(ruleId, config, step.dedupeKey, target, ctx, opts.now);
 				const preview = `Save suggested draft on ${target.conversation.channel} (${text.length} chars)`;
 				previews.push(preview);
@@ -1059,7 +1113,7 @@ async function runStepsForTarget(
 						why,
 						by: config.name,
 						ruleId,
-						origin,
+						origin: from.origin,
 						dedupeKey,
 						basedOnMessageAt: target.message?.at ?? target.conversation.theirAt
 					});

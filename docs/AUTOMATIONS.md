@@ -72,6 +72,11 @@ Tasks, proposals, suggested drafts and flagged chats say which rule made them an
 link to the run. Each keeps that itself, so once the run is gone it says the details are no longer
 kept.
 
+An item also keeps the ids of its source messages, and its panel shows the chat around them as it
+was then, never newer. An item worded by an agent has only the line that agent named
+([agents.md](automations/agents.md)); one worded by the rule has the message that set it off. Items
+made before this have no source and show the last messages up to when they were made.
+
 ## Run details
 
 **Settings → Rules → Runs** lists what each run did, with a link to each item. **Details** shows the

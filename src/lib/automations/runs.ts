@@ -63,6 +63,26 @@ const WORDS: Record<RunOutcome['kind'], Partial<Record<RunOutcome['what'], strin
 
 export const outcomeText = (o: RunOutcome) => WORDS[o.kind][o.what] ?? `${o.kind} ${o.what}`;
 
+const MOST_SOURCES = 5;
+
+/**
+ * The transcript lines a model says it relied on, from 1. Nothing at all unless every one is a
+ * line it was given: a wrong quote is worse than none.
+ */
+export function sourceLines(value: unknown, lines: number): number[] | undefined {
+	const said =
+		typeof value === 'string' && /^\s*#?\d+(\s*,\s*#?\d+)*\s*$/.test(value)
+			? value.split(',').map((part) => Number(part.replace('#', '')))
+			: Array.isArray(value)
+				? value
+				: [value];
+	const ok =
+		said.length > 0 &&
+		said.length <= MOST_SOURCES &&
+		said.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= lines);
+	return ok ? [...new Set(said as number[])] : undefined;
+}
+
 const MOST_FIELDS = 20;
 const MOST_TEXT = 1000;
 

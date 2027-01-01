@@ -16,7 +16,8 @@ import {
 	sql,
 	type SQL,
 	gt,
-	asc
+	asc,
+	lte
 } from 'drizzle-orm';
 import type { ChatPage, InboxPage, InboxQuery, Mark, Marks, Tidy } from '../inbox.ts';
 import { plainText, previewText } from '../plain.ts';
@@ -1017,6 +1018,84 @@ export async function messagesByRef(db: Db, ownerId: string, refs: MessageRef[])
 		)
 		.orderBy(asc(message.at), asc(message.id));
 	return lines(db, ownerId, rows);
+}
+
+/**
+ * A chat as it stood when something was made from it: around its source messages, or the last few
+ * before then. Nothing newer than `until` is shown.
+ */
+export async function messagesAround(
+	db: Db,
+	ownerId: string,
+	{ conversationId, ids, until }: { conversationId: string; ids: string[]; until: Date }
+) {
+	const here = and(
+		eq(message.ownerId, ownerId),
+		eq(message.conversationId, conversationId),
+		eq(message.reaction, false)
+	);
+	const sources = ids.length
+		? await db
+				.select()
+				.from(message)
+				.where(
+					and(
+						eq(message.ownerId, ownerId),
+						eq(message.conversationId, conversationId),
+						inArray(message.id, ids)
+					)
+				)
+				.orderBy(asc(message.at), asc(message.id))
+		: [];
+	const upTo = lte(message.at, until);
+	const newest = (where: SQL | undefined, limit: number) =>
+		db
+			.select()
+			.from(message)
+			.where(and(here, upTo, where))
+			.orderBy(desc(message.at), desc(message.id))
+			.limit(limit);
+	const [first, last] = [sources[0], sources.at(-1)];
+	const rows = first
+		? [
+				...(
+					await newest(
+						sql`(${message.at}, ${message.id}) < (${first.at.toISOString()}::timestamptz, ${first.id})`,
+						3
+					)
+				).reverse(),
+				// Everything from the first source to the last, so no gap reads as one exchange.
+				...(await db
+					.select()
+					.from(message)
+					.where(
+						and(
+							here,
+							sql`(${message.at}, ${message.id}) >= (${first.at.toISOString()}::timestamptz, ${first.id})`,
+							sql`(${message.at}, ${message.id}) <= (${last!.at.toISOString()}::timestamptz, ${last!.id})`
+						)
+					)
+					.orderBy(asc(message.at), asc(message.id))
+					.limit(30)),
+				...(await db
+					.select()
+					.from(message)
+					.where(
+						and(
+							here,
+							upTo,
+							sql`(${message.at}, ${message.id}) > (${last!.at.toISOString()}::timestamptz, ${last!.id})`
+						)
+					)
+					.orderBy(asc(message.at), asc(message.id))
+					.limit(3))
+			]
+		: (await newest(undefined, 5)).reverse();
+	return {
+		messages: await lines(db, ownerId, rows),
+		/** A source message it had is not there any more. */
+		missing: sources.length < ids.length
+	};
 }
 
 /** Enough of each message to quote it. */
