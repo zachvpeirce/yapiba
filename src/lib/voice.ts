@@ -14,10 +14,35 @@ export type VoiceDetails = {
 export type VoiceFile = File & { voice?: VoiceDetails };
 
 export const VOICE_TYPE = 'audio/ogg';
+/** What a source is told it is: some networks take Ogg only when the codec is named. */
+export const VOICE_SEND_TYPE = 'audio/ogg; codecs=opus';
 export const VOICE_NAME = 'voice-message.ogg';
 export const MAX_VOICE_SECONDS = 5 * 60;
 export const WAVE_POINTS = 64;
 export const WAVE_PEAK = 1024;
+
+/**
+ * How many seconds of voice message a chat takes, from what its source says it accepts: each
+ * file type and how well (above 0 means it goes), and the longest. Undefined when it takes none,
+ * or says nothing.
+ */
+export function voiceSeconds(
+	types: Record<string, number> | undefined,
+	longest?: number
+): number | undefined {
+	const levels = new Map(
+		Object.entries(types ?? {}).map(([type, level]) => [
+			type.toLowerCase().replace(/\s/g, ''),
+			level
+		])
+	);
+	// The closest name the source gives decides, as the bridges themselves match them.
+	const level = [VOICE_SEND_TYPE.replace(' ', ''), VOICE_TYPE, 'audio/*', '*/*']
+		.map((type) => levels.get(type))
+		.find((found) => found !== undefined);
+	if (!level || level < 0) return undefined;
+	return Math.min(Math.floor(longest || MAX_VOICE_SECONDS), MAX_VOICE_SECONDS);
+}
 
 /** What to ask the recorder for, best first. A browser with neither cannot record one. */
 export const RECORDING_TYPES = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus'];

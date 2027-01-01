@@ -99,8 +99,6 @@ export type ChatPage = {
 	outgoing?: Outgoing[];
 	/** Which source these chats come from, so screens name it right. */
 	source?: 'beeper' | 'matrix';
-	/** The channels here a voice message can be recorded for. */
-	voiceNotes?: Channel[];
 };
 
 /** A message you asked to send, and how far it got. */

@@ -61,20 +61,17 @@ describe('dynamic channels from server accounts', () => {
 		expect(capabilitiesOf('WhatsApp')).toEqual({
 			receipts: true,
 			replies: true,
-			reactions: true,
-			voiceNotes: false
+			reactions: true
 		});
 		expect(capabilitiesOf('Google Voice')).toEqual({
 			receipts: false,
 			replies: false,
-			reactions: false,
-			voiceNotes: false
+			reactions: false
 		});
 		expect(capabilitiesOf('Slack')).toEqual({
 			receipts: false,
 			replies: true,
-			reactions: true,
-			voiceNotes: false
+			reactions: true
 		});
 		expect(capabilitiesOf('Zulip')).toEqual(DEFAULT_CAPABILITIES);
 		expect(supportsReceipts('Zulip')).toBe(false);

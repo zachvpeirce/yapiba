@@ -50,7 +50,7 @@ import {
 } from '#lib/server/messages.ts';
 import { AGES, MARKS, TIDY } from '#lib/inbox.ts';
 import { isValidChannelName } from '#lib/channels.ts';
-import { channelStates, setChannel, voiceNotesOn } from '#lib/server/channels.ts';
+import { channelStates, setChannel } from '#lib/server/channels.ts';
 import { WAVE_PEAK, WAVE_POINTS } from '#lib/voice.ts';
 import type { RequestHandler } from './$types';
 
@@ -293,11 +293,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 				asked.only ? asked.only.includes(c.id) : !asked.person || c.kind === 'direct'
 			)
 			.map((c) => c.id);
-		// The channels here that a voice message can go on, so the box offers to record one.
-		const voiceNotes = [...new Set(page.conversations.map((c) => c.channel))].filter((c) =>
-			voiceNotesOn(c)
-		);
-		return json({ ...page, voiceNotes, outgoing: await outgoing(db, user.id, shown) });
+		return json({ ...page, outgoing: await outgoing(db, user.id, shown) });
 	}
 	// Only ever reached by your own tap: the checks above need your session and this app.
 	if (

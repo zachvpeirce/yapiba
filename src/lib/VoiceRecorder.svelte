@@ -19,11 +19,14 @@
 
 	let {
 		offered,
+		longest = MAX_VOICE_SECONDS,
 		onrecorded,
 		onproblem
 	}: {
 		/** Whether to show the button. A recording already going carries on without it. */
 		offered: boolean;
+		/** The most seconds the chat takes. */
+		longest?: number;
 		onrecorded: (file: VoiceFile) => void;
 		onproblem: (problem: string) => void;
 	} = $props();
@@ -79,7 +82,7 @@
 		seconds = 0;
 		timer = setInterval(() => {
 			seconds = (Date.now() - began) / 1000;
-			if (seconds >= MAX_VOICE_SECONDS) stop(true);
+			if (seconds >= longest) stop(true);
 		}, 200);
 		phase = 'recording';
 	}
@@ -155,7 +158,7 @@
 		></span>
 		<span class="text-sm font-semibold" role="status">Recording</span>
 		<span class="mr-auto text-sm muted tabular-nums">
-			{formatAudioTime(seconds)} / {formatAudioTime(MAX_VOICE_SECONDS)}
+			{formatAudioTime(seconds)} / {formatAudioTime(longest)}
 		</span>
 		<button type="button" class="btn-quiet min-h-10" onclick={() => stop(false)}>Cancel</button>
 		<!-- Focused, so the keyboard is not left in the covered box. -->

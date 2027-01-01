@@ -177,6 +177,8 @@ export const conversation = pgTable(
 		title: text('title').notNull().default(''),
 		lastActivity: at('last_activity'),
 		unreadCount: integer('unread_count').notNull().default(0),
+		/** The longest voice message the source says it takes. Null when it takes none. */
+		voiceSeconds: integer('voice_seconds'),
 		/** The newest message you have had on screen here. */
 		seenAt: at('seen_at'),
 		/** You said the messages up to here need no reply. Anything newer waits again. */
