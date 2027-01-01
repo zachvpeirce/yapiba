@@ -31,6 +31,8 @@ android {
 
 dependencies {
     implementation("org.unifiedpush.android:connector:3.3.6")
+    // Delivery through Google, for a phone with Play services and no distributor app.
+    implementation("org.unifiedpush.android:embedded-fcm-distributor:3.1.0")
     testImplementation("junit:junit:4.13.2")
     // Android's own org.json is only a stub in unit tests.
     testImplementation("org.json:json:20250517")

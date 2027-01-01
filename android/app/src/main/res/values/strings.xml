@@ -13,8 +13,10 @@
     <string name="retry">Try again</string>
     <string name="cannot_reach">Yapiba can’t be reached at this address right now.</string>
     <string name="page_stopped">This page keeps stopping.</string>
-    <string name="push_no_distributor">Notifications need a UnifiedPush distributor app, such as ntfy. Install one, then turn notifications on here.</string>
+    <string name="push_no_distributor">This phone has no Google Play services, so notifications need a distributor app, such as ntfy. Install one, then turn notifications on here.</string>
     <string name="push_pick">Deliver notifications through</string>
+    <string name="push_google">Google (built in)</string>
+    <string name="push_change">Delivered through %1$s. Change</string>
     <string name="push_waiting">Asked for notifications. Open Yapiba and sign in to finish.</string>
     <string name="push_on">Notifications are on.</string>
     <string name="push_unfinished">Waiting for your Yapiba to accept notifications. Open it and sign in.</string>
