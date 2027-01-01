@@ -87,7 +87,8 @@
 					{/each}
 				</select>
 				<p class="text-xs muted">
-					Used for every date, snooze, scheduled time, quiet hours and automation schedule.
+					Used for every date, snooze, scheduled time, quiet hours and automation schedule. If a
+					device is in another zone, you are asked whether to switch.
 				</p>
 				{#if device !== settings.timeZone}
 					<button

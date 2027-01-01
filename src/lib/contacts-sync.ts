@@ -423,14 +423,15 @@ export type Report = {
 };
 
 export class TooManyRemoved extends Error {
-	constructor(
-		readonly count: number,
-		where = 'the address book'
-	) {
+	// Spelt out: `auth:reset` runs on plain Node, which cannot strip a parameter property.
+	readonly count: number;
+
+	constructor(count: number, where = 'the address book') {
 		super(
 			`${count} linked contacts are missing from ${where}, so nothing was changed. ` +
 				'Check that the right account is connected.'
 		);
+		this.count = count;
 	}
 }
 

@@ -155,15 +155,15 @@ export function urgency(now: Date) {
 
 /** Where a task is acted on. Checking who a handle belongs to happens on the profile. */
 export function targetOf(task: Task) {
-	if (!task.personId) return undefined;
-	if (task.conversationId && task.type !== 'identity') {
+	// A chat can always be opened. Checking who someone is happens on their profile, if there is one.
+	if (task.conversationId && (task.type !== 'identity' || !task.personId)) {
 		return {
 			view: 'messages' as const,
 			personId: task.personId,
 			conversationId: task.conversationId
 		};
 	}
-	return { view: 'profile' as const, personId: task.personId };
+	return task.personId ? { view: 'profile' as const, personId: task.personId } : undefined;
 }
 
 /**

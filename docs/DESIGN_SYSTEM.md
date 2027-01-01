@@ -72,6 +72,7 @@ Layered neutral surfaces replace flat gray backgrounds with crisp architectural 
 
 | Primitive                              | Purpose                                                                                                                                                                                                                            |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Avatar.svelte` + `avatar.ts`          | A face and colours drawn from the name, with an initials tag. At 20px there is no face: the face colour with initials centred. Nothing is stored or fetched.                                                                       |
 | `RichText.svelte` + `linkify.ts`       | Safe, zero-`{@html}` rich text renderer: `http(s)://` and `www.` links (with clean display shortening for very long URLs), `mailto:` email links, optional `tel:` links, preserving whitespace/newlines cleanly.                   |
 | `CopyButton.svelte`                    | Subtle icon button that copies text to clipboard with inline check feedback (used on phones, emails, addresses, handles, messages, agent tokens, redirect URIs).                                                                   |
 | `SectionCard.svelte`                   | Standardized structured card with consistent eyebrow/title, optional icon/badge, right-aligned header actions, and optional collapsible disclosure. Used across Profiles, Settings, and designed for future Automation Rule cards. |
@@ -107,13 +108,13 @@ Layered neutral surfaces replace flat gray backgrounds with crisp architectural 
 ### People & Profile (`/people`, `/people/[id]`)
 
 - **PeopleList**: Sticky search (`Enter` opens top match or triggers quick-add), subtle collapsible Tier filter chips (no total count unless searching/filtering!), deduplicated channel icons, upcoming birthday cue, and subtle active-task cue.
-- **Profile**: Replaces jagged CSS masonry & wall of 15 open `<input>` boxes with a clean **2-column CSS grid (`xl:grid-cols-[1.25fr_1fr]`)** of read-first `SectionCard`s:
-  - **Tasks card**: Lists the contact's open & snoozed tasks (click to open `TaskPanel`) + inline `+ Task`.
-  - **Notes card**: Multiline-capable quick add + `<RichText>` notes preserving line breaks + inline edit & remove (with Undo).
-  - **Contact Details card**: Clean read-first view with clickable `tel:` phones, `mailto:` emails, clickable external `https://` websites (`who.urls`), clickable Maps addresses (`who.addresses`), tinted labels, copy buttons, and a clean `Edit` toggle for the full Google-synced form (including `googleNote` rendered as `<RichText>` in read mode!).
-  - **Channels & Linked Chats card**: Scannable channel rows with preferred star, copyable handle, unconfirmed CTA banner, and collapsible `+ Add channel`.
-  - **Relationship & Birthday card**: Clean Tier badge/selector, `<RichText>` `about`, readable birthday countdown with expandable editor + Clear button (staying synced on reload), and toggle switches for `Do not contact` / `Never needs a reply`.
-  - **Subtle Archive footer** instead of a heavy card.
+- **Profile**: A **2-column CSS grid** from `xl`, one column below it, under `PersonHeader`:
+  - **About**: birthday with its countdown, tier and "How I know them", edited in place.
+  - **Channels**: one row for each way to reach them (app, number or address, label). The star says where replies go, `⋮` holds Remove (with Undo), and `+ Channel` searches your chats.
+  - **Tasks**: the contact's open & snoozed tasks (click to open `TaskPanel`) + inline `+ Task`.
+  - **Notes**: multiline quick add, `<RichText>` notes, inline edit & remove (with Undo).
+  - **Edit profile**: one form for every field. Nothing changes until Save, which can be undone; leaving with changes asks first.
+  - **Quiet Archive button** under the left column.
 
 ### Settings (`/settings/channels`, `/settings/agents`)
 

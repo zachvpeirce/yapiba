@@ -1,3 +1,5 @@
+import type { DecisionScore, MessageRef, RunOutcome } from '../../automations/runs.ts';
+import type { Origin, RuleMark } from '../../types.ts';
 import {
 	boolean,
 	customType,
@@ -200,6 +202,8 @@ export const conversation = pgTable(
 		soon: text('soon').$type<'now' | 'day'>(),
 		/** A rule (`conversation.flag` with `priority`) marked the message at this time as priority. */
 		priorityAt: at('priority_at'),
+		/** The rule that last marked it, and the message that was newest then. */
+		ruleMark: jsonb('rule_mark').$type<RuleMark>(),
 		/** Looks like a business or machine (`classify/automated.ts`), and you never wrote here. */
 		automated: boolean('automated').notNull().default(false),
 		/** You asked to expect replies here, which beats `automated`. */
@@ -669,6 +673,15 @@ export type AutomationStepTrace = {
 	/** Safe summary (counts/flags/labels only — never raw message bodies). */
 	summary?: string;
 	error?: string;
+	/** The condition this step ran, or was skipped, on. */
+	condition?: string;
+	outcomes?: RunOutcome[];
+	agent?: { name: string; model: string };
+	scores?: DecisionScore[];
+	/** A model's answer, bounded (`keptOutput`). It may repeat message text. */
+	output?: Record<string, unknown>;
+	/** The messages the agent was given, oldest first. Ids only. */
+	read?: { from: string; to: string; messages: MessageRef[] };
 };
 
 export const automationRule = pgTable(
@@ -701,6 +714,8 @@ export const automationRun = pgTable(
 		targetKind: text('target_kind').$type<'person' | 'conversation' | 'task' | 'sweep'>().notNull(),
 		targetId: text('target_id'),
 		targetLabel: text('target_label'),
+		/** Why this target was picked. */
+		reason: text('reason'),
 		status: text('status').$type<'ok' | 'skipped' | 'error' | 'capped'>().notNull(),
 		dryRun: boolean('dry_run').notNull().default(false),
 		stepsTrace: jsonb('steps_trace').$type<AutomationStepTrace[]>().notNull().default([]),
@@ -756,6 +771,8 @@ export const draft = pgTable(
 		why: text('why').notNull().default(''),
 		by: text('by').notNull(),
 		ruleId: text('rule_id'),
+		/** The rule run that saved it. */
+		origin: jsonb('origin').$type<Origin>(),
 		dedupeKey: text('dedupe_key'),
 		basedOnMessageAt: at('based_on_message_at'),
 		status: text('status')

@@ -11,6 +11,35 @@ These are used unmodified. Their source is where they are published:
 - lightningcss@1.33.0: https://github.com/parcel-bundler/lightningcss
 - web-push@4.0.0: https://github.com/web-push-libs/web-push
 
+## Code adapted into this repository
+
+The faces drawn for contacts (`src/lib/avatar.ts`, `src/lib/Avatar.svelte`) are adapted from
+boring-avatars, https://github.com/boringdesigners/boring-avatars:
+
+````text
+MIT License
+
+Copyright (c) 2021 boringdesigners
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
 ## Emoji data
 
 `emojibase-data` includes shortcodes from `iamcal/emoji-data` (MIT, Cal Henderson).
@@ -45,9 +74,9 @@ These are used unmodified. Their source is where they are published:
 - @rolldown/pluginutils@1.1.1 (MIT)
 - @standard-schema/spec@1.1.0 (MIT)
 - @sveltejs/acorn-typescript@1.0.13 (MIT)
-- @sveltejs/adapter-node@6.0.8 (MIT)
-- @sveltejs/adapter-server@0.2.1 (MIT)
-- @sveltejs/kit@3.7.0 (MIT)
+- @sveltejs/adapter-node@6.0.9 (MIT)
+- @sveltejs/adapter-server@0.3.0 (MIT)
+- @sveltejs/kit@3.7.1 (MIT)
 - @sveltejs/vite-plugin-svelte@7.4.0 (MIT)
 - @types/chai@5.2.3 (MIT)
 - @types/deep-eql@4.0.2 (MIT)
@@ -81,7 +110,7 @@ These are used unmodified. Their source is where they are published:
 - cookie@0.7.2 (MIT)
 - cookie@2.0.2 (MIT)
 - cors@2.8.6 (MIT)
-- croner@11.1.0 (MIT)
+- croner@11.2.1 (MIT)
 - cross-spawn@7.1.2 (MIT)
 - debug@4.4.3 (MIT)
 - defu@6.1.7 (MIT)
@@ -795,7 +824,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @sveltejs/adapter-node@6.0.8, @sveltejs/adapter-server@0.2.1, @sveltejs/kit@3.7.0
+### @sveltejs/adapter-node@6.0.9, @sveltejs/adapter-server@0.3.0, @sveltejs/kit@3.7.1
 
 ````text
 Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors)
@@ -1627,7 +1656,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-### croner@11.1.0
+### croner@11.2.1
 
 ````text
 The MIT License (MIT)

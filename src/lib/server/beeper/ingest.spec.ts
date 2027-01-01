@@ -31,7 +31,16 @@ import {
 	type BeeperUser
 } from './api.ts';
 import { conversationId, ingest, reacts } from './ingest.ts';
-import { addContact, answerLink, linkCounts, linkedTo, linkHandles, unlink } from './link.ts';
+import {
+	addContact,
+	answerLink,
+	findChats,
+	linkCounts,
+	linkedTo,
+	linkHandles,
+	rematch,
+	unlink
+} from './link.ts';
 import { gvAccount, gvChat, history, settle, standin, type Pretend } from './standin.ts';
 
 const NOW = new Date('2026-12-07T18:00:00Z');
@@ -426,6 +435,75 @@ describe('linking handles to contacts', () => {
 		await linkHandles(db, me);
 		expect(await identity('15555550101')).toMatchObject({ contactId: null, rejected: ['alex'] });
 		expect((await person('alex')).identities).toEqual([]);
+	});
+});
+
+describe('choosing a chat to link from a profile', () => {
+	const find = (personId: string, typed = '') => findChats(db, me, { personId, query: typed });
+	const theirs = async (personId: string) =>
+		(await load(db, me)).people.find((p) => p.id === personId)!;
+	const change = async (personId: string, changes: Partial<Person>) => {
+		const { versions } = await load(db, me);
+		await save(db, me, [
+			{
+				kind: 'person',
+				version: versions[`person:${personId}`],
+				record: { ...(await theirs(personId)), ...changes }
+			}
+		]);
+	};
+
+	it('offers every chat not already theirs, and says whose a taken one is', async () => {
+		await addContacts(
+			contact('alex', 'Alex Rivera', ['+15555550101']),
+			contact('friend', 'Old Friend')
+		);
+		await run(pretend());
+		await linkHandles(db, me);
+
+		const found = await find('friend');
+		// Those the network calls by their name come first.
+		expect(found[0]).toMatchObject({ name: 'Old Friend', handle: '+15555550777' });
+		expect(found[0].contactId).toBeUndefined();
+		expect(found.find((c) => c.handle === '+15555550101')).toMatchObject({ contactId: 'alex' });
+		expect((await find('alex')).map((c) => c.handle)).not.toContain('+15555550101');
+	});
+
+	it('searches by name or number, however the number is spaced', async () => {
+		await addContacts(contact('friend', 'Old Friend'));
+		await run(pretend());
+		expect((await find('friend', 'old fri')).map((c) => c.name)).toEqual(['Old Friend']);
+		expect((await find('friend', '(555) 555-0999')).map((c) => c.handle)).toEqual(['+15555550999']);
+		expect(await find('friend', '%')).toEqual([]);
+		expect(await find('nobody', '')).toEqual([]);
+		expect(await findChats(db, 'another-owner', { personId: 'friend', query: '' })).toEqual([]);
+	});
+
+	it('links a number you add straight away, and says which chat', async () => {
+		await addContacts(contact('friend', 'Someone Else'));
+		await run(pretend());
+		await linkHandles(db, me);
+		await change('friend', { phones: [{ value: '+15555550999' }] });
+
+		expect(await rematch(db, me, 'friend')).toMatchObject({
+			added: [{ handle: '+15555550999' }],
+			changed: true
+		});
+		expect(await rematch(db, me, 'friend')).toEqual({ added: [], changed: false });
+	});
+
+	it('links again a chat you removed and then put back', async () => {
+		await addContacts(contact('alex', 'Alex Rivera', ['+15555550101']));
+		await run(pretend());
+		await linkHandles(db, me);
+		const { identities, phones } = await theirs('alex');
+
+		await change('alex', { identities: [], phones: [] });
+		await linkHandles(db, me);
+		expect(await linkedTo(db, me, 'alex')).toEqual([]);
+
+		await change('alex', { identities, phones });
+		expect(await rematch(db, me, 'alex')).toMatchObject({ added: [{ handle: '+15555550101' }] });
 	});
 });
 

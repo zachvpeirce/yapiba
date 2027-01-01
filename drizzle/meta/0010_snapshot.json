@@ -1,5 +1,5 @@
 {
-  "id": "ac91b81c-f8cd-4ae6-90bd-c0eb79eb52ae",
+  "id": "0aa9bb4a-2c8e-4734-b51d-63389b55031b",
   "prevId": "1fac22d1-fcb0-4a3e-b797-b3d9f04fd29d",
   "version": "7",
   "dialect": "postgresql",
@@ -648,6 +648,12 @@
         },
         "target_label": {
           "name": "target_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1469,12 +1475,6 @@
           "notNull": true,
           "default": 0
         },
-        "voice_seconds": {
-          "name": "voice_seconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "seen_at": {
           "name": "seen_at",
           "type": "timestamp with time zone",
@@ -1554,6 +1554,12 @@
         "priority_at": {
           "name": "priority_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rule_mark": {
+          "name": "rule_mark",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -1721,6 +1727,12 @@
         "rule_id": {
           "name": "rule_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

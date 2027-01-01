@@ -18,21 +18,50 @@ object Push {
         ) {
             activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { found ->
-            if (found) register(activity, said) else choose(activity, said)
+        val distributors = UnifiedPush.getDistributors(activity)
+        if (distributors.isEmpty()) return said(activity.getString(R.string.push_no_distributor))
+        val known = only(distributors, UnifiedPush.getSavedDistributor(activity))
+        if (known != null) return use(activity, known, said)
+        choose(activity, distributors) { use(activity, it, said) }
+    }
+
+    /** Moves to another distributor. The new endpoint then replaces the old one on the server. */
+    fun change(activity: Activity, said: (String) -> Unit) {
+        choose(activity, UnifiedPush.getDistributors(activity)) {
+            if (it != UnifiedPush.getSavedDistributor(activity)) {
+                UnifiedPush.removeDistributor(activity)
+                // The device's id is kept, so that the server forgets the old entry.
+                Store(activity).endpoint = null
+                use(activity, it, said)
+            }
         }
     }
 
-    private fun choose(activity: Activity, said: (String) -> Unit) {
-        val distributors = UnifiedPush.getDistributors(activity)
-        if (distributors.isEmpty()) return said(activity.getString(R.string.push_no_distributor))
+    /** The distributor to use without asking: the one in use, or else the only one there is. */
+    fun only(distributors: List<String>, saved: String?): String? =
+        saved?.takeIf { it in distributors } ?: distributors.singleOrNull()
+
+    /** What to call a distributor. Ours is this app itself, which stands for Google. */
+    fun name(context: Context, distributor: String): String {
+        if (distributor == context.packageName) return context.getString(R.string.push_google)
+        val packages = context.packageManager
+        return runCatching {
+            packages.getApplicationLabel(packages.getApplicationInfo(distributor, 0)).toString()
+        }.getOrDefault(distributor)
+    }
+
+    private fun choose(activity: Activity, distributors: List<String>, chosen: (String) -> Unit) {
         AlertDialog.Builder(activity)
             .setTitle(R.string.push_pick)
-            .setItems(distributors.toTypedArray()) { _, which ->
-                UnifiedPush.saveDistributor(activity, distributors[which])
-                register(activity, said)
+            .setItems(distributors.map { name(activity, it) }.toTypedArray()) { _, which ->
+                chosen(distributors[which])
             }
             .show()
+    }
+
+    private fun use(activity: Activity, distributor: String, said: (String) -> Unit) {
+        UnifiedPush.saveDistributor(activity, distributor)
+        register(activity, said)
     }
 
     private fun register(activity: Activity, said: (String) -> Unit) {
@@ -43,6 +72,15 @@ object Push {
                     .onFailure { said(activity.getString(R.string.push_failed, it.javaClass.simpleName)) }
             }
         }
+    }
+
+    /**
+     * Asks again where a distributor was chosen but gave no endpoint. Google gives none without
+     * the server's key, which can only be asked for once signed in.
+     */
+    fun finish(context: Context) {
+        if (Store(context).endpoint != null || UnifiedPush.getSavedDistributor(context) == null) return
+        Server.fetchKey(context) { runCatching { again(context) } }
     }
 
     /** Registers with the distributor already chosen. */

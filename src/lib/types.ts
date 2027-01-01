@@ -63,6 +63,8 @@ export type Conversation = {
 	soon?: 'now' | 'day';
 	/** A rule marked the newest message as priority, which "priority only" alerts follow. */
 	priority?: boolean;
+	/** The rule behind a mark that still shows. */
+	ruleMark?: Origin & { ruleId: string };
 	/** The rules take this sender for a business or machine, so no reply is expected. */
 	automated?: boolean;
 	/** You said it needs a reply, which counts even where one is never expected. */
@@ -153,6 +155,20 @@ export type Message = {
 	attachments?: Attachment[];
 };
 
+/** The rule run that made something. Kept on the item, as runs are pruned. */
+export type Origin = {
+	ruleName: string;
+	runId: string;
+	at: Date;
+	/** The message or messages it came from, in the item's chat. None means not known. */
+	messageIds?: string[];
+	/** About the contact, whatever the chat: its chat is only where the source is. */
+	aboutPerson?: boolean;
+};
+
+/** A rule's mark on a chat. `messageAt` is the message it was about. */
+export type RuleMark = Origin & { ruleId: string; messageAt: Date };
+
 export type Draft = {
 	id?: string;
 	conversationId: string;
@@ -162,6 +178,7 @@ export type Draft = {
 	/** Who suggested it (rule or local agent name). */
 	by?: string;
 	ruleId?: string;
+	origin?: Origin;
 	createdAt?: Date;
 	basedOnMessageAt?: Date;
 	/** Legacy practice-data flag. Real drafts are edited in the composer and sent only on user tap. */
@@ -205,6 +222,8 @@ export type Task = {
 	source?: TaskSource;
 	/** The automation rule id that created this task, if any. */
 	ruleId?: string;
+	/** The run that created it. */
+	origin?: Origin;
 	/** Deterministic deduplication key so rules never open duplicate tasks. */
 	dedupeKey?: string;
 	/** Who acts next: 'me' or an agent's id. */

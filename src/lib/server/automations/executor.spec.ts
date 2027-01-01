@@ -8,12 +8,13 @@ import { priorityRuleYaml } from '../tiers.ts';
 import { expireDraftsForConversation, listPendingDrafts } from '../drafts.ts';
 import { createProvider } from '../local-agents/providers.ts';
 import { createLocalAgent } from '../local-agents/store.ts';
+import { messagesAround } from '../messages.ts';
 import { outgoing } from '../outbox.ts';
 import { ensureUser, load, save } from '../records.ts';
 import { dispatchAutomationEventNow } from './events.ts';
 import { executeRuleSweep } from './executor.ts';
 import { runDuePending } from './pending.ts';
-import { createRule, listRuns } from './store.ts';
+import { createRule, getRun, KEEP_RUN_DAYS, listRuns, pruneOldRuns } from './store.ts';
 
 const OWNER = { id: 'owner-1', name: 'Owner', email: 'owner@example.com' };
 
@@ -447,6 +448,217 @@ steps:
 
 		const runs = await listRuns(db, OWNER.id, rule.id);
 		expect(runs.length).toBeGreaterThanOrEqual(1);
+	});
+});
+
+describe('a chat with no contact', () => {
+	it('keeps the chat on the tasks and proposals a rule makes from it', async () => {
+		const db = await setup();
+		await db.insert(conversation).values({
+			ownerId: OWNER.id,
+			id: 'stranger',
+			accountId: 'acc-1',
+			chatId: 'chat-stranger',
+			channel: 'WhatsApp',
+			kind: 'direct',
+			title: 'Unknown sender',
+			lastMessageAt: new Date('2026-12-20T15:00:00Z'),
+			lastText: 'Is the flat still free?',
+			lastFromMe: false
+		});
+		const rule = await createRule(db, OWNER.id, {
+			yaml: `name: Enquiries
+on:
+  kind: schedule.cron
+  cron: '0 9 * * *'
+  forEach: conversations
+when:
+  expr: 'conversation.id == "stranger"'
+steps:
+  - action: task.create
+    taskType: reply
+    title: 'Answer the enquiry'
+    reason: 'A question about the flat'
+  - action: proposal.create
+    kind: task
+    title: 'Book a viewing'
+    reason: 'They may want to see it'
+`
+		});
+		const parsed = parseAutomationYaml(rule.yaml);
+		if (!parsed.ok) throw new Error(parsed.error);
+		await executeRuleSweep(db, OWNER.id, rule.id, parsed.config);
+
+		const { tasks } = await load(db, OWNER.id);
+		expect(tasks).toHaveLength(2);
+		for (const t of tasks) {
+			expect(t.conversationId).toBe('stranger');
+			expect(t.personId).toBeUndefined();
+		}
+
+		// The run says what it made, and each item points back to it.
+		const [run] = await listRuns(db, OWNER.id, rule.id);
+		expect(run.reason).toContain('Scheduled sweep');
+		const made = run.stepsTrace.flatMap((s) => s.outcomes ?? []);
+		expect(made.map((o) => [o.kind, o.what])).toEqual([
+			['task', 'created'],
+			['proposal', 'created']
+		]);
+		expect(made.map((o) => o.taskId).sort()).toEqual(tasks.map((t) => t.id).sort());
+		for (const t of tasks) {
+			expect(t.origin).toMatchObject({ ruleName: 'Enquiries', runId: run.id });
+		}
+
+		// A pruned run leaves the item with its rule's name.
+		await pruneOldRuns(db, new Date(Date.now() + (KEEP_RUN_DAYS + 1) * 86_400_000));
+		expect(await getRun(db, OWNER.id, rule.id, run.id)).toBeNull();
+		const after = await load(db, OWNER.id);
+		expect(after.tasks[0].origin).toMatchObject({ ruleName: 'Enquiries', runId: run.id });
+	});
+});
+
+describe('a trigger message that is not stored', () => {
+	it.each([
+		['stored', 'm-c1', ['m-c1']],
+		['not stored', 'pending-123', undefined]
+	])('is a source only when %s', async (_what, id, expected) => {
+		const db = await setup();
+		await createRule(db, OWNER.id, {
+			enabled: true,
+			yaml: `name: Follow ups
+on:
+  kind: message.sent
+steps:
+  - action: task.create
+    taskType: follow-up
+    title: 'Follow up'
+    reason: 'You wrote'
+`
+		});
+		await dispatchAutomationEventNow(db, {
+			kind: 'message.sent',
+			ownerId: OWNER.id,
+			conversationId: 'c1',
+			message: {
+				id,
+				at: new Date('2026-12-15T15:00:00Z'),
+				fromMe: true,
+				reaction: false,
+				channel: 'WhatsApp',
+				hasAttachments: false
+			}
+		});
+		const { tasks } = await load(db, OWNER.id);
+		expect(tasks[0].origin?.messageIds).toEqual(expected);
+	});
+});
+
+describe('where a model-worded task came from', () => {
+	/** Runs the rule with an agent that answers `answer`, on a chat of three messages. */
+	async function taskFrom(answer: Record<string, unknown>) {
+		const db = await setup();
+		await db.insert(message).values(
+			[1, 2].map((n) => ({
+				ownerId: OWNER.id,
+				conversationId: 'c1',
+				id: `later-${n}`,
+				fromMe: false,
+				at: new Date(Date.parse('2026-12-15T15:00:00Z') + n * 60_000),
+				text: `Later line ${n}`
+			}))
+		);
+		const provider = await createProvider(db, OWNER.id, {
+			name: 'Local LLM',
+			kind: 'openai-chat',
+			baseUrl: 'http://127.0.0.1:11434/v1',
+			defaultModel: 'm'
+		});
+		await createLocalAgent(db, OWNER.id, {
+			name: 'Writer',
+			slug: 'writer',
+			kind: 'prompt',
+			providerId: provider.id,
+			scopes: ['people:read', 'messages:read'],
+			userPromptTemplate: '{{augmented.messages}}',
+			outputMode: 'json',
+			outputSchema: [
+				{ name: 'title', type: 'string' },
+				{ name: 'source', type: 'number' }
+			]
+		});
+		const rule = await createRule(db, OWNER.id, {
+			yaml: `name: Promises
+on:
+  kind: schedule.cron
+  cron: '0 9 * * *'
+  forEach: conversations
+when:
+  expr: 'conversation.id == "c1"'
+steps:
+  - id: write
+    action: agent.run
+    agent: writer
+  - action: task.create
+    taskType: own
+    title: '{{steps.write.title}}'
+    reason: 'You were asked'
+`
+		});
+		const parsed = parseAutomationYaml(rule.yaml);
+		if (!parsed.ok) throw new Error(parsed.error);
+		const fetchImpl: typeof fetch = async () =>
+			Response.json({
+				id: 'x',
+				object: 'chat.completion',
+				created: 0,
+				model: 'm',
+				choices: [
+					{
+						index: 0,
+						finish_reason: 'stop',
+						message: { role: 'assistant', content: JSON.stringify(answer) }
+					}
+				]
+			});
+		await executeRuleSweep(db, OWNER.id, rule.id, parsed.config, { fetchImpl });
+		const { tasks } = await load(db, OWNER.id);
+		return { db, rule, task: tasks[0] };
+	}
+
+	it('keeps the message the agent named, and the ids it read but no words', async () => {
+		const { db, rule, task } = await taskFrom({ title: 'Call Alex', source: 2 });
+		expect(task.origin?.messageIds).toEqual(['later-1']);
+		const [run] = await listRuns(db, OWNER.id, rule.id);
+		const read = run.stepsTrace[0].read!;
+		expect(read.messages.map((m) => m.id)).toEqual(['m-c1', 'later-1', 'later-2']);
+		expect(JSON.stringify(run.stepsTrace)).not.toContain('Later line');
+	});
+
+	it.each([
+		['a line it was not given', { title: 'Call Alex', source: 9 }],
+		['words instead of a number', { title: 'Call Alex', source: 'the urgent one' }],
+		['nothing', { title: 'Call Alex' }]
+	])('has no quote when the agent names %s', async (_what, answer) => {
+		const { task } = await taskFrom(answer);
+		expect(task.title).toBe('Call Alex');
+		expect(task.origin?.messageIds).toBeUndefined();
+	});
+
+	it('shows the chat as it was then, and says when the source has gone', async () => {
+		const { db, task } = await taskFrom({ title: 'Call Alex', source: 1 });
+		const from = {
+			conversationId: 'c1',
+			ids: task.origin!.messageIds!,
+			until: new Date('2026-12-15T15:01:30Z')
+		};
+		const then = await messagesAround(db, OWNER.id, from);
+		expect(then.messages.map((m) => m.id)).toEqual(['m-c1', 'later-1']);
+		expect(then.missing).toBe(false);
+
+		await db.delete(message).where(eq(message.id, 'm-c1'));
+		expect((await messagesAround(db, OWNER.id, from)).missing).toBe(true);
+		const older = await messagesAround(db, OWNER.id, { ...from, ids: [] });
+		expect(older.messages.map((m) => m.id)).toEqual(['later-1']);
 	});
 });
 
