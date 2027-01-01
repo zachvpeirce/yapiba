@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import { untrack } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CommandPalette from '#lib/CommandPalette.svelte';
@@ -16,6 +17,7 @@
 	import { setPaused } from '#lib/channels.svelte.ts';
 	import { startClock } from '#lib/clock.svelte.ts';
 	import { forgetPlaceUnless } from '#lib/place.ts';
+	import { mayLeave } from '#lib/profileEditing.svelte.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import { displayName } from '#lib/contact.ts';
 	import { signOut } from '#lib/signin.ts';
@@ -46,6 +48,9 @@
 	startClock();
 	// A place on someone's tabs is only for going back and forth between them.
 	$effect(() => forgetPlaceUnless(page.params.id));
+	beforeNavigate(({ to, willUnload, cancel }) => {
+		if (!mayLeave(to?.params?.id, willUnload)) cancel();
+	});
 
 	let paletteOpen = $state(false);
 	let shortcutsOpen = $state(false);

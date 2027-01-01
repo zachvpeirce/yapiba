@@ -3,7 +3,8 @@ import { DEFAULT_TIERS, type TierSettings } from './tiers.ts';
 import { invalidateAll } from '$app/navigation';
 import { setConfiguredAgents, type Agent } from './agents.ts';
 import { hasPendingKind, keyOf, pending, type Saved } from './changes.ts';
-import { askAgain } from './messages.svelte.ts';
+import type { Linked } from './inbox.ts';
+import { askAgain, askRematch } from './messages.svelte.ts';
 import type { Result } from './server/records.ts';
 import { data } from './store.svelte.ts';
 import type { Draft, Person, Task } from './types.ts';
@@ -40,7 +41,15 @@ export const sync = $state({
 	google: false
 });
 
+/** How a save asked for now came out. 'waiting' is still to be delivered. */
+export type Saving = 'saved' | 'conflict' | 'invalid' | 'waiting';
+
 const saved: Saved = new Map();
+/** The records the latest sends did not save, and why. */
+const setbacks = new Map<string, Saving>();
+function failed(changes: { key: string }[], why: Saving) {
+	for (const { key } of changes) setbacks.set(key, why);
+}
 let busy = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastHydratedAt = 0;
@@ -105,6 +114,7 @@ async function flush() {
 		if (response.status === 401) {
 			sync.message = 'You have been signed out. Reload to sign in again.';
 			retry = 0;
+			failed(changes, 'waiting');
 			return;
 		}
 		if (!response.ok) throw new Error(String(response.status));
@@ -115,8 +125,11 @@ async function flush() {
 			const key = keyOf(result.kind, result.id);
 			const sent = changes.find((c) => c.key === key)!;
 			if (result.ok) saved.set(key, { json: sent.json, version: result.version });
-			else if (result.why === 'conflict') conflict = true;
-			else {
+			else if (result.why === 'conflict') {
+				failed([sent], 'conflict');
+				conflict = true;
+			} else {
+				failed([sent], 'invalid');
 				// Do not resend something the server will refuse again.
 				saved.set(key, { json: sent.json, version: sent.version });
 				invalid = true;
@@ -125,8 +138,9 @@ async function flush() {
 		if (conflict) {
 			await invalidateAll();
 			say('That was changed somewhere else. This is now the latest.');
-		} else if (invalid) say('One change could not be saved.');
-		else {
+		} else if (invalid) {
+			say('One change could not be saved.');
+		} else {
 			sync.message = '';
 			sync.savedAt = Date.now();
 		}
@@ -135,10 +149,45 @@ async function flush() {
 	} catch {
 		sync.message = 'Not saved yet. Trying again.';
 		retry = 4000;
+		failed(changes, 'waiting');
 	} finally {
 		busy = false;
 		sync.saving = false;
 		if (retry && pending(data, saved).length) later(retry);
+	}
+}
+
+/** Saves what is waiting now, for a step the server has to take next, and says how theirs went. */
+export async function saveNow(personId: string): Promise<Saving> {
+	const key = keyOf('person', personId);
+	setbacks.delete(key);
+	const unfinished = () => busy || pending(data, saved).length;
+	for (let tries = 0; tries < 50 && !setbacks.has(key) && unfinished(); tries++) {
+		if (busy) await new Promise((done) => setTimeout(done, 100));
+		else await flush();
+	}
+	const setback = setbacks.get(key);
+	if (setback) return setback;
+	return pending(data, saved).some((c) => c.key === key) ? 'waiting' : 'saved';
+}
+
+/**
+ * After a change to someone's numbers or usernames: saves it and has their chats matched
+ * again. `added` is what that newly linked.
+ */
+export async function saveAndRematch(
+	personId: string
+): Promise<{ saving: Saving; added: Linked[] }> {
+	const saving = await saveNow(personId);
+	if (saving !== 'saved') return { saving, added: [] };
+	try {
+		const { added, changed } = await askRematch(personId);
+		if (changed) await invalidateAll();
+		else askAgain();
+		return { saving, added };
+	} catch {
+		// The next read of the source matches them.
+		return { saving, added: [] };
 	}
 }
 

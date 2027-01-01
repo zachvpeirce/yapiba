@@ -24,6 +24,7 @@ import { plainText, previewText } from '../plain.ts';
 import { CALL_TAKEN, callTaken, isReaction } from '../rules.ts';
 import { mayBeTypo, nameWords, searchTerms, widen, wordPattern, type Term } from '../search.ts';
 import { attachmentLine } from '../files.ts';
+import { e164 } from '../handles.ts';
 import { looksAutomated } from './classify/automated.ts';
 import { judge, RULES } from './classify/reply.ts';
 import { supportsReceipts } from '../channels.ts';
@@ -33,6 +34,7 @@ import {
 	type Conversation,
 	type Draft,
 	type Message,
+	type Person,
 	type Quote,
 	type Receipt,
 	type StoredAttachment
@@ -507,7 +509,8 @@ const waiting = () =>
 		)
 	)!;
 
-const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+/** A LIKE pattern for text anywhere, with its wildcards taken as written. */
+export const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
 /** The word is in the text. The plain test goes first: it is far cheaper than the pattern. */
 const has = (text: SQL, word: string, whole = false) =>
@@ -1326,7 +1329,12 @@ export async function lastContact(db: Db, ownerId: string): Promise<Record<strin
 	return Object.fromEntries(rows.map((r) => [r.personId!, r.at]));
 }
 
-type Practice = { conversations: Conversation[]; messages: Message[]; drafts: Draft[] };
+type Practice = {
+	people?: Person[];
+	conversations: Conversation[];
+	messages: Message[];
+	drafts: Draft[];
+};
 
 /** Puts the made-up conversations in the tables, so practice uses the same screens. */
 export async function seedPractice(db: Db, ownerId: string, practice: Practice) {
@@ -1351,16 +1359,23 @@ export async function seedPractice(db: Db, ownerId: string, practice: Practice) 
 		await db.insert(conversation).values(row).onConflictDoNothing();
 		for (const personId of c.participantIds) {
 			const id = `practice-${c.channel}-${personId}`;
+			// Their number or username there, so linking and unlinking work as with real chats.
+			const written = practice.people
+				?.find((p) => p.id === personId)
+				?.identities.find((i) => i.channel === c.channel)?.handle;
 			await db
 				.insert(channelIdentity)
 				.values({
 					ownerId,
 					id,
 					channel: c.channel,
-					handle: personId,
-					normalised: `id:${personId}`,
+					handle: written ?? personId,
+					normalised: written ? e164(written) || written.toLowerCase() : `id:${personId}`,
+					name: practice.people?.find((p) => p.id === personId)?.name.given ?? personId,
 					contactId: personId,
-					confirmed: true
+					confirmed: true,
+					// Already written on them, so taking it off unlinks it.
+					onContact: !!written
 				})
 				.onConflictDoNothing();
 			await db
