@@ -51,10 +51,22 @@ export function defaultGeneral(): General {
 // On globalThis, so a dev-server reload of this module keeps what was loaded.
 const held = globalThis as { yapGeneral?: General };
 
-export const general = (): General => (held.yapGeneral ??= defaultGeneral());
+let watcher: { read: () => void; zoneChanged: () => void } | undefined;
+
+/** Lets screens redraw their dates when the zone changes while they are open. */
+export function watchZone(next: typeof watcher): void {
+	watcher = next;
+}
+
+export const general = (): General => {
+	watcher?.read();
+	return (held.yapGeneral ??= defaultGeneral());
+};
 
 export function setGeneral(next: General): void {
+	const before = held.yapGeneral?.timeZone;
 	held.yapGeneral = { ...next };
+	if (before !== next.timeZone) watcher?.zoneChanged();
 }
 
 /** The time zone everything is shown and reckoned in. */
