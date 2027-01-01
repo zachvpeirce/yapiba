@@ -741,6 +741,10 @@ async function runStepsForTarget(
 						t.conversationId !== target.conversation.id
 					)
 						return false;
+					// A proposal waits for your own answer unless the rule asks for proposals.
+					if (!target.task && !target.person && t.type === 'proposal') {
+						if (!step.types?.includes(t.type)) return false;
+					}
 					if (step.types?.length && !step.types.includes(t.type)) return false;
 					if (step.sources?.length && !step.sources.includes(t.source ?? 'manual')) return false;
 					return true;
@@ -866,6 +870,7 @@ async function runStepsForTarget(
 									by,
 									key: dedupeKey,
 									reason,
+									conversationId: target.conversation?.id,
 									title,
 									personId: target.person?.id,
 									priority: step.priority,
@@ -885,6 +890,7 @@ async function runStepsForTarget(
 								by,
 								key: dedupeKey,
 								reason,
+								conversationId: target.conversation?.id,
 								personId: target.person.id,
 								note
 							});
@@ -915,6 +921,7 @@ async function runStepsForTarget(
 								by,
 								key: dedupeKey,
 								reason,
+								conversationId: target.conversation?.id,
 								personId: target.person.id,
 								tier
 							});
@@ -1008,6 +1015,7 @@ async function runStepsForTarget(
 								!isClosed(t) &&
 								((target.person && t.personId === target.person.id) ||
 									(!target.person &&
+										t.type !== 'proposal' &&
 										target.conversation &&
 										t.conversationId === target.conversation.id))
 						);
