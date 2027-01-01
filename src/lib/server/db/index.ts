@@ -1,4 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
+import { fuzzystrmatch } from '@electric-sql/pglite/contrib/fuzzystrmatch';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
+import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { drizzle as pglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
@@ -14,6 +17,9 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 const migrationsFolder = 'drizzle';
 
+/** What search is built on. A Postgres server has these already; the built-in one is handed them. */
+const extensions = { fuzzystrmatch, pg_trgm, unaccent };
+
 /**
  * `url` means a Postgres server. Without it, Postgres runs inside this process and keeps
  * its files in `dir` (in memory when there is none, for tests).
@@ -25,7 +31,7 @@ export async function openDb({ url, dir }: { url?: string; dir?: string }): Prom
 		return db;
 	}
 	if (dir) mkdirSync(dir, { recursive: true });
-	const db = pglite(new PGlite(dir), { schema });
+	const db = pglite(new PGlite({ dataDir: dir, extensions }), { schema });
 	await migratePglite(db, { migrationsFolder });
 	return db;
 }

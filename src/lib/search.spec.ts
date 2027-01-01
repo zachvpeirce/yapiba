@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameRank, nameWords, oneTypo, searchTerms, startsWord, widen } from './search.ts';
-
-const rank = (name: string, ...typed: string[]) =>
-	nameRank(
-		name,
-		typed.map((word) => ({ typed: word, names: [word] }))
-	);
+import { searchTerms, startsWord } from './search.ts';
 
 describe('search words', () => {
 	it('takes each word on its own, without joiners or repeats', () => {
@@ -17,34 +11,19 @@ describe('search words', () => {
 		expect(searchTerms('  ')).toEqual([]);
 	});
 
+	it('reads a phone number as its digits, however it is typed', () => {
+		for (const typed of ['(202) 555-0186', '202.555.0186', '+1 202 555 0186', '+12025550186'])
+			expect(searchTerms(typed), typed).toEqual(['2025550186']);
+		// The 0 dropped after a country code.
+		expect(searchTerms('0412 345 678')).toEqual(['412345678']);
+		expect(searchTerms('pat 555-0186')).toEqual(['pat', '5550186']);
+		expect(searchTerms('0186')).toEqual(['0186']);
+		expect(searchTerms('2025 2026')).toEqual(['2025', '2026']);
+		expect(searchTerms('pat2025550186@example.com')).toEqual(['pat2025550186@example.com']);
+	});
+
 	it('asks for the start of a word, except for numbers, addresses and unspaced scripts', () => {
 		expect(['ann', 'éric'].map(startsWord)).toEqual([true, true]);
 		expect(['0400', 'a@b.com', '花子'].map(startsWord)).toEqual([false, false, false]);
-	});
-
-	it('ranks whole names before beginnings of names', () => {
-		expect(rank('Michael Chen', 'michael')).toBe(0);
-		expect(rank('Michaela Chen', 'michael')).toBe(1);
-		expect(rank('Joanne Chen', 'ann')).toBeUndefined();
-		expect(rank('Éric Ruiz', 'éric')).toBe(0);
-		expect(rank('Michael Chen', 'michael', 'ruiz')).toBeUndefined();
-	});
-
-	it('forgives one slip in a word of four letters or more', () => {
-		for (const slip of ['micheal', 'michal', 'michaell', 'nichael'])
-			expect(oneTypo(slip, 'michael'), slip).toBe(true);
-		expect(oneTypo('michael', 'michael')).toBe(false);
-		expect(oneTypo('mchal', 'michael')).toBe(false);
-	});
-
-	it('only guesses at a word that begins no name, and never from addresses', () => {
-		const words = nameWords(['Michael Chen', 'Michel Roy', 'pat@gmail.com', 'Jon Li']);
-		const names = (word: string) => widen([word], words)[0].names;
-		expect(names('micheal')).toEqual(['micheal', 'michael', 'michel']);
-		expect(nameRank('Michaela Diaz', widen(['micheal'], words))).toBeUndefined();
-		expect(names('michael')).toEqual(['michael']);
-		expect(names('mich')).toEqual(['mich']);
-		expect(names('email')).toEqual(['email']);
-		expect(names('joan')).toEqual(['joan']);
 	});
 });

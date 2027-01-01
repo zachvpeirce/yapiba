@@ -57,6 +57,9 @@ Planned, not added: shadcn-svelte.
 ## Layout
 
 - `src/lib/rules.ts`: pure rules, tested in `rules.spec.ts`
+- `src/lib/server/search.ts`: how every search box matches, in Postgres (names forgiving, messages and
+  tasks by their words; `docs/SEARCH.md`). `find.svelte.ts` asks it from a screen; `search.ts`
+  only splits what was typed. Use these for a new search box
 - `src/lib/store.svelte.ts`: what screens show (one shared copy, so `ssr = false`)
 - `src/lib/sync.svelte.ts`, `changes.ts`: autosave. Just edit a person or task record
 - `src/lib/server/`: `records.ts` (load, save, validation), `access.ts`, `auth.ts`, `db/`

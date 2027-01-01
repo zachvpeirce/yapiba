@@ -8,6 +8,7 @@
 	import ChannelIcon from '#lib/ChannelIcon.svelte';
 	import { clock } from '#lib/clock.svelte.ts';
 	import { displayName } from '#lib/contact.ts';
+	import { finder } from '#lib/find.svelte.ts';
 	import { nextBirthday } from '#lib/people.ts';
 	import { ago, dueState, dueText } from '#lib/rules.ts';
 	import { addPerson, data, tierColor } from '#lib/store.svelte.ts';
@@ -32,24 +33,20 @@
 	const filtering = $derived(!!search.trim() || tierFilter !== 'all');
 	const calm = $derived(page.data.general?.calmCounts ?? true);
 
+	const matching = finder(() => search, ['people']);
 	const found = $derived.by(() => {
-		const q = search.trim().toLowerCase();
+		const ranks = matching.people;
 		return data.people
 			.filter((p) => {
 				if (tierFilter !== 'all' && p.tier !== tierFilter) return false;
-				if (!q) return true;
-				return [
-					displayName(p),
-					p.nickname,
-					p.about,
-					...p.labels,
-					...p.organizations.map((o) => o.name),
-					...p.emails.map((e) => e.value),
-					...p.phones.map((n) => n.value),
-					...p.identities.map((i) => i.handle)
-				].some((v) => v?.toLowerCase().includes(q));
+				return !ranks || ranks.has(p.id);
 			})
-			.sort((a, b) => displayName(a).localeCompare(displayName(b)));
+			.sort(
+				(a, b) =>
+					// Closest first while searching.
+					(ranks?.get(a.id) ?? 0) - (ranks?.get(b.id) ?? 0) ||
+					displayName(a).localeCompare(displayName(b))
+			);
 	});
 	const matches = $derived(found.filter((p) => !p.archivedAt));
 	const visibleMatches = $derived(matches.slice(0, visibleLimit));
@@ -70,9 +67,9 @@
 	}
 
 	// When a filter or search hides the currently open person, clear the active pane cleanly.
-	let prevFilterKey = untrack(() => `${tierFilter}\n${search.trim()}`);
+	let prevFilterKey = untrack(() => `${tierFilter}\n${matching.of}`);
 	$effect(() => {
-		const nextKey = `${tierFilter}\n${search.trim()}`;
+		const nextKey = `${tierFilter}\n${matching.of}`;
 		if (nextKey === prevFilterKey) return;
 		prevFilterKey = nextKey;
 		visibleLimit = PEOPLE_BATCH;
@@ -99,7 +96,7 @@
 	}
 
 	function searchKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Enter') return;
+		if (event.key !== 'Enter' || matching.waiting) return;
 		if (matches.length === 1) {
 			event.preventDefault();
 			goto(resolve('/people/[id]', { id: matches[0].id }));

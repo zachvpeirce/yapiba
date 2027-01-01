@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SearchInput from '#lib/SearchInput.svelte';
 	import ContactPicker from '#lib/ContactPicker.svelte';
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Avatar from '#lib/Avatar.svelte';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
@@ -24,6 +24,7 @@
 		type Filter
 	} from '#lib/rules.ts';
 	import { data, person } from '#lib/store.svelte.ts';
+	import { finder } from '#lib/find.svelte.ts';
 	import { AGENT_CHIP, DRAFT_CHIP, DUE, PRIORITY, TYPE, TYPE_CHIP } from '#lib/style.ts';
 	import { swipe } from '#lib/swipe.ts';
 	import { finishTask, reopenTask, snoozeTask, wakeTask } from '#lib/taskActions.ts';
@@ -118,23 +119,17 @@
 		(filter.type !== 'all' ? 1 : 0) +
 			(filter.priority !== 'all' ? 1 : 0) +
 			(filter.assignee !== 'all' ? 1 : 0) +
-			(personFilter !== 'all' ? 1 : 0) +
-			(search.trim() ? 1 : 0)
+			(personFilter !== 'all' ? 1 : 0)
 	);
-	const filtering = $derived(activeFilterCount > 0);
+	const searching = $derived(!!search.trim());
+	const filtering = $derived(searching || activeFilterCount > 0);
 
+	const matching = finder(() => search, ['tasks']);
 	const shown = $derived.by(() => {
-		const q = search.trim().toLowerCase();
 		return pool.filter((t) => {
 			if (!matches(t, filter)) return false;
 			if (personFilter !== 'all' && t.personId !== personFilter) return false;
-			if (!q) return true;
-			const who = t.personId ? person(t.personId) : undefined;
-			return (
-				t.title.toLowerCase().includes(q) ||
-				t.reason.toLowerCase().includes(q) ||
-				(who ? displayName(who).toLowerCase().includes(q) : false)
-			);
+			return matching.tasks?.has(t.id) ?? true;
 		});
 	});
 
@@ -151,11 +146,13 @@
 		done: byStatus('done').sort(urgency(now)),
 		'wont-do': byStatus('wont-do').sort(urgency(now))
 	});
+	// A search opens what is folded away, so nothing it finds stays hidden.
+	const isFolded = (what: Fold) => folded[what] && !searching;
 	const closedShown = (key: 'done' | 'wont-do') =>
-		view === 'list' ? showClosedList : !folded[key] || !isDesktop;
+		view === 'list' ? showClosedList || searching : !isFolded(key) || !isDesktop;
 	const orderedVisible = $derived([
 		...todo,
-		...(folded.snoozed ? [] : snoozed),
+		...(isFolded('snoozed') ? [] : snoozed),
 		...(closedShown('done') ? byColumn.done : []),
 		...(closedShown('wont-do') ? byColumn['wont-do'] : [])
 	]);
@@ -199,9 +196,7 @@
 		markSettled(task.id, to === 'done' ? 'done' : 'accent');
 	}
 
-	async function openSearch() {
-		showFilters = true;
-		await tick();
+	function focusSearch() {
 		searchInput?.focus();
 		searchInput?.select();
 	}
@@ -210,7 +205,7 @@
 		if (open || adding || event.metaKey || event.ctrlKey || event.altKey) return;
 		const tag = (event.target as HTMLElement | null)?.tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-			if (event.key === 'Escape' && showFilters) {
+			if (event.key === 'Escape' && (showFilters || event.target === searchInput)) {
 				(event.target as HTMLElement).blur();
 			}
 			return;
@@ -222,7 +217,7 @@
 		}
 		if (event.key === '/') {
 			event.preventDefault();
-			openSearch();
+			focusSearch();
 			return;
 		}
 		if (event.key === 'v') {
@@ -345,9 +340,9 @@
 			<button
 				type="button"
 				class="toggle pr-3 pl-2.5 tabular-nums"
-				aria-pressed={showFilters || filtering}
+				aria-pressed={showFilters || activeFilterCount > 0}
 				aria-expanded={showFilters}
-				title="Filter and search tasks (/)"
+				title="Filter tasks"
 				onclick={() => (showFilters = !showFilters)}
 			>
 				<svg
@@ -385,6 +380,15 @@
 		</div>
 	</div>
 
+	<SearchInput
+		bind:ref={searchInput}
+		bind:value={search}
+		class="mt-2 w-full lg:max-w-sm"
+		inputClass="!py-1"
+		aria-label="Search tasks"
+		placeholder="Search tasks and people…"
+	/>
+
 	<!-- Progressive disclosure: filter strip only when opened -->
 	{#if showFilters}
 		<div
@@ -392,14 +396,6 @@
 			role="group"
 			aria-label="Filter tasks"
 		>
-			<SearchInput
-				bind:ref={searchInput}
-				bind:value={search}
-				class="w-full sm:max-w-56 sm:min-w-44 sm:flex-1"
-				inputClass="!py-1"
-				aria-label="Search tasks"
-				placeholder="Search title, note, or contact…"
-			/>
 			<div class="grid grid-cols-2 gap-1.5 sm:contents">
 				<select bind:value={filter.type} class="field !py-1" aria-label="Task type">
 					<option value="all">All types</option>
@@ -538,13 +534,16 @@
 	<button
 		type="button"
 		class="flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-md px-1.5 text-left hover:bg-slate-500/10 pointer-coarse:min-h-10"
-		aria-expanded={!folded.snoozed}
+		aria-expanded={!isFolded('snoozed')}
 		onclick={() => fold('snoozed')}
 	>
 		<svg
 			aria-hidden="true"
 			viewBox="0 0 16 16"
-			class={['size-3 fill-none stroke-current stroke-2 muted', !folded.snoozed && 'rotate-90']}
+			class={[
+				'size-3 fill-none stroke-current stroke-2 muted',
+				!isFolded('snoozed') && 'rotate-90'
+			]}
 			stroke-linecap="round"
 			stroke-linejoin="round"
 		>
@@ -693,7 +692,7 @@
 		{#each COLUMNS as [key, label, dot] (key)}
 			{@const items = byColumn[key]}
 			{@const over = dropOver === key}
-			{@const rail = key !== 'todo' && folded[key] && isDesktop}
+			{@const rail = key !== 'todo' && isFolded(key) && isDesktop}
 			<section
 				aria-label={label}
 				class={[
@@ -831,7 +830,7 @@
 										{DROP_HINTS.snooze}
 									</p>
 								{/if}
-								{#if !folded.snoozed}
+								{#if !isFolded('snoozed')}
 									<ul class="mt-1.5 space-y-2">
 										{#each snoozed as task (task.id)}
 											{@render taskCard(task)}
@@ -884,7 +883,7 @@
 			{#if snoozed.length}
 				<section aria-label="Snoozed">
 					{@render snoozedToggle()}
-					{#if !folded.snoozed}
+					{#if !isFolded('snoozed')}
 						<ul
 							class="mt-2 divide-y divide-slate-200/70 overflow-hidden card dark:divide-slate-800/80"
 						>
@@ -901,14 +900,14 @@
 					<button
 						type="button"
 						class="btn-quiet"
-						aria-expanded={showClosedList}
+						aria-expanded={closedShown('done')}
 						onclick={() => (showClosedList = !showClosedList)}
 					>
-						{showClosedList
+						{showClosedList || searching
 							? 'Hide completed'
 							: `Show completed (${byColumn.done.length + byColumn['wont-do'].length})`}
 					</button>
-					{#if showClosedList}
+					{#if showClosedList || searching}
 						<ul
 							class="mt-2 divide-y divide-slate-200/70 overflow-hidden card opacity-75 dark:divide-slate-800/80"
 						>

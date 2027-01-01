@@ -285,22 +285,25 @@ export function isRealDate(month: number, day: number): boolean {
  * Contacts to offer when linking a sender by hand. With nothing typed, those sharing a part of
  * the name the network uses. Only ever offered: you choose.
  */
-export function findContacts(people: Person[], query: string, senderName = ''): Person[] {
-	const typed = query.trim().toLowerCase();
+export function findContacts(
+	people: Person[],
+	/** What a search for the typed words found, and how close; undefined when nothing is typed. */
+	found: Map<string, number> | undefined,
+	senderName = ''
+): Person[] {
 	const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
 	const theirs = new Set(words(senderName).filter((w) => w.length > 2));
 	const matches = (p: Person) => {
+		if (found) return found.has(p.id);
 		const name = [displayName(p), p.name.given, p.name.family, p.nickname].filter(Boolean);
-		if (!typed) return words(name.join(' ')).some((w) => theirs.has(w));
-		return [
-			...name,
-			...p.phones.map((n) => n.value),
-			...p.emails.map((e) => e.value),
-			...p.identities.map((i) => i.handle)
-		].some((value) => value!.toLowerCase().includes(typed));
+		return words(name.join(' ')).some((w) => theirs.has(w));
 	};
 	return people
 		.filter((p) => !p.archivedAt && matches(p))
-		.sort((a, b) => displayName(a).localeCompare(displayName(b)))
+		.sort(
+			(a, b) =>
+				(found?.get(a.id) ?? 0) - (found?.get(b.id) ?? 0) ||
+				displayName(a).localeCompare(displayName(b))
+		)
 		.slice(0, 8);
 }

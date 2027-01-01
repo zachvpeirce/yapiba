@@ -6,6 +6,9 @@ import type { VoiceDetails } from './voice.ts';
 import type { Channel, Conversation, Message } from './types.ts';
 
 /** One at a time. `written` is anything waiting to be sent: a draft, a scheduled or a suggested message. */
+/** While searching, the first rank of a chat that needed a message to match, not just a name. */
+export const SAID = 6;
+
 export type View = '' | 'unread' | 'unanswered' | 'written';
 /** Which of those, when only one kind is wanted. */
 export type Written = '' | 'drafted' | 'scheduled' | 'suggested';

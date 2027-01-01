@@ -19,10 +19,10 @@ import {
 	asc,
 	lte
 } from 'drizzle-orm';
-import type { ChatPage, InboxPage, InboxQuery, Mark, Marks, Tidy } from '../inbox.ts';
+import { SAID, type ChatPage, type InboxPage, type InboxQuery } from '../inbox.ts';
+import type { Mark, Marks, Tidy } from '../inbox.ts';
 import { plainText, previewText } from '../plain.ts';
 import { CALL_TAKEN, callTaken, isReaction } from '../rules.ts';
-import { mayBeTypo, nameWords, searchTerms, widen, wordPattern, type Term } from '../search.ts';
 import { attachmentLine } from '../files.ts';
 import { e164 } from '../handles.ts';
 import { looksAutomated } from './classify/automated.ts';
@@ -50,6 +50,17 @@ import {
 	participant,
 	replyDecision
 } from './db/schema.ts';
+import {
+	listed as listedValues,
+	nameRank,
+	numbersOf,
+	personName,
+	says,
+	termsFor,
+	WHOLE,
+	type Named,
+	type Term
+} from './search.ts';
 import { activeBackend } from './backend/active.ts';
 import { pausedChannels } from './channels.ts';
 import { undoDecision } from './decisions.ts';
@@ -512,72 +523,80 @@ const waiting = () =>
 /** A LIKE pattern for text anywhere, with its wildcards taken as written. */
 export const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
-/** The word is in the text. The plain test goes first: it is far cheaper than the pattern. */
-const has = (text: SQL, word: string, whole = false) =>
-	sql`(${text} ilike ${like(word)} and ${text} ~* ${wordPattern(word, '[:alnum:]', whole)})`;
+const chatNames = sql`concat_ws(' ', ${conversation.title},
+	(select string_agg(concat_ws(' ', i.name, ${personName}), ' ') ${members}))`;
 
-/** A name has the word, spelt as typed or nearly. A near spelling must be the whole word. */
-const spelt = (text: SQL, term: Term, whole = false) =>
-	or(...term.names.map((word) => has(text, word, whole || word !== term.typed)))!;
+/**
+ * The title and every name of everyone in the chat, then their addresses and numbers. The number
+ * a handle stands for is there too, when the handle is written some other way.
+ */
+const chatFields: Named = {
+	names: sql`search_text(${chatNames})`,
+	other: sql`search_text(coalesce((select string_agg(concat_ws(' ', i.handle,
+		${listedValues('emails', 'value')}), ' ') ${members}), ''))`,
+	digits: sql`coalesce((select string_agg(concat_ws(' ',
+		regexp_replace(i.handle, '[^0-9]', '', 'g'),
+		case when i.normalised like '+%' then substr(i.normalised, 2) end,
+		${numbersOf('phones', 'value')}, ${numbersOf('phones', 'e164')}), ' ') ${members}), '')`
+};
 
-const allSpelt = (text: SQL, terms: Term[], whole = false) =>
-	and(...terms.map((term) => spelt(text, term, whole)))!;
+const titled: Named = {
+	names: sql`search_text(coalesce(${conversation.title}, ''))`,
+	other: sql`''`,
+	digits: sql`''`
+};
 
-const titled = sql`coalesce(${conversation.title}, '')`;
-
-const fullName = sql`p.data->'name'->>'given', p.data->'name'->>'middle',
-	p.data->'name'->>'family', p.data->>'nickname'`;
-
-/** The title, and every name and address of everyone in the chat. */
-const named = sql`concat_ws(' ', ${conversation.title}, (select string_agg(concat_ws(' ',
-	i.name, i.handle, ${fullName}), ' ') ${members}))`;
-
-/** The same without the addresses. */
-const namesOnly = sql<string>`concat_ws(' ', ${conversation.title}, (select string_agg(concat_ws(' ',
-	i.name, ${fullName}), ' ') ${members}))`;
-
-/** The words to look for, each with the names it may be a slip for. */
-async function termsFor(db: Db, ownerId: string, search: string): Promise<Term[]> {
-	const typed = searchTerms(search);
-	if (!typed.some(mayBeTypo)) return typed.map((word) => ({ typed: word, names: [word] }));
-	const chats = await db.select({ names: namesOnly }).from(conversation).where(listed(ownerId));
-	return widen(typed, nameWords(chats.map((c) => c.names)));
-}
-
-/** Which terms a chat's names have, worked out once. `offset 0` stops Postgres repeating it. */
+/**
+ * How each term fits the chat's names (`t0`, …) and its title alone (`g0`, …), worked out once
+ * for each chat. `offset 0` stops Postgres repeating it.
+ */
 const inNames = (terms: Term[]) =>
-	sql`(select ${sql.join(
-		terms.map((term, i) => sql`${spelt(named, term)} as ${sql.raw(`t${i}`)}`),
+	sql`lateral (select ${sql.join(
+		terms.flatMap((term, i) => [
+			sql`${nameRank(chatFields, term)} as ${sql.raw(`t${i}`)}`,
+			sql`${nameRank(titled, term)} as ${sql.raw(`g${i}`)}`
+		]),
 		sql`, `
 	)} offset 0) names`;
 
-/** A message has every word the names do not. Messages are matched only as typed. */
-const theRest = (terms: Term[]) =>
-	and(
+/** A message has every word the names do not. */
+const theRest = (terms: Term[]) => {
+	const text = {
+		raw: sql`message.text`,
+		said: sql`message.search_text`,
+		words: sql`message.search_words`
+	};
+	return and(
 		...terms.map(
-			(term, i) => sql`(${sql.raw(`names.t${i}`)} or ${has(sql`message.text`, term.typed)})`
+			(term, i) => sql`(${sql.raw(`names.t${i}`)} is not null or ${says(text, term.text)})`
 		)
 	)!;
+};
 
-/** The first rank of a chat that needed a message to match. */
-const SAID = 6;
+/** Every word is in the chat's names. */
+const allNamed = (terms: Term[]) =>
+	sql.raw(terms.map((_, i) => `names.t${i} is not null`).join(' and '));
 
 /**
  * Lowest first: the person, then a group by its title, then a group by who is in it, then a
  * chat with some of the words in its names and the rest in a message, then one that only
- * mentions them. In the name ranks, whole words come before beginnings of words.
+ * mentions them. In the name ranks, whole words come before anything looser.
  */
 function ranked(terms: Term[]): SQL<number> {
 	const direct = sql`${conversation.kind} = 'direct'`;
 	const group = sql`${conversation.kind} <> 'direct'`;
+	const all = (column: 't' | 'g', test: string) =>
+		sql.raw(terms.map((_, i) => `names.${column}${i} ${test}`).join(' and '));
+	const whole = `= ${WHOLE}`;
+	const any = sql.raw(terms.map((_, i) => `names.t${i} is not null`).join(' or '));
 	return sql<number>`(case
-		when ${direct} and ${allSpelt(named, terms, true)} then 0
-		when ${direct} and ${allSpelt(named, terms)} then 1
-		when ${group} and ${allSpelt(titled, terms, true)} then 2
-		when ${group} and ${allSpelt(titled, terms)} then 3
-		when ${group} and ${allSpelt(named, terms, true)} then 4
-		when ${group} and ${allSpelt(named, terms)} then 5
-		when ${or(...terms.map((term) => spelt(named, term)))!} then ${sql.raw(String(SAID))}
+		when ${direct} and ${all('t', whole)} then 0
+		when ${direct} and ${allNamed(terms)} then 1
+		when ${group} and ${all('g', whole)} then 2
+		when ${group} and ${all('g', 'is not null')} then 3
+		when ${group} and ${all('t', whole)} then 4
+		when ${group} and ${allNamed(terms)} then 5
+		when ${any} then ${sql.raw(String(SAID))}
 		else ${sql.raw(String(SAID + 1))} end)`;
 }
 
@@ -600,8 +619,8 @@ function matching(query: InboxQuery, terms: Term[]): SQL[] {
 		);
 	}
 	if (terms.length) {
-		found.push(sql`(${allSpelt(named, terms)}
-			or exists (select 1 from ${inNames(terms)}, message
+		found.push(sql`(${allNamed(terms)}
+			or exists (select 1 from message
 				where message.owner_id = ${conversation.ownerId}
 				and message.conversation_id = ${conversation.id} and not message.deleted
 				and not message.reaction and ${theRest(terms)}))`);
@@ -762,9 +781,12 @@ export async function inbox(
 		const last = query.before!.rank ?? 0;
 		before = sql`(${rank} > ${last} or (${rank} = ${last} and ${before}))`;
 	}
+	// While searching, every query of conversations needs what its names matched.
+	const names = terms.length ? inNames(terms) : sql`(select 1) names`;
 	const rows = await db
 		.select({ ...getTableColumns(conversation), rank: rank ?? sql<null>`null` })
 		.from(conversation)
+		.innerJoin(names, sql`true`)
 		.where(and(base, filters, before))
 		.orderBy(...(rank ? [rank] : []), desc(conversation.lastMessageAt), desc(conversation.id))
 		.limit(limit + 1);
@@ -785,7 +807,7 @@ export async function inbox(
 						eq(conversation.id, message.conversationId)
 					)
 				)
-				.innerJoin(sql`lateral ${inNames(terms)}`, sql`true`)
+				.innerJoin(names, sql`true`)
 				.where(
 					and(
 						eq(message.ownerId, ownerId),
@@ -816,6 +838,7 @@ export async function inbox(
 			await db
 				.select({ n: count() })
 				.from(conversation)
+				.innerJoin(names, sql`true`)
 				.where(and(base, ...extra))
 		)[0].n;
 	const all = await countWhere();

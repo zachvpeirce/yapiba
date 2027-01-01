@@ -167,19 +167,21 @@ describe('finding a contact to link', () => {
 		named('2', 'Priya', 'Nair'),
 		named('3', 'Sam', 'Archived', { archivedAt: new Date() })
 	];
-	const ids = (query: string, sender?: string) =>
-		findContacts(people, query, sender).map((p) => p.id);
+	const ids = (found: string[] | undefined, sender?: string) =>
+		findContacts(people, found && new Map(found.map((id, rank) => [id, rank])), sender).map(
+			(p) => p.id
+		);
 
 	it('offers names like the sender before anything is typed', () => {
-		expect(ids('', 'sam_okafor')).toEqual(['1']);
-		expect(ids('', 'Someone Else')).toEqual([]);
-		expect(ids('')).toEqual([]);
+		expect(ids(undefined, 'sam_okafor')).toEqual(['1']);
+		expect(ids(undefined, 'Someone Else')).toEqual([]);
+		expect(ids(undefined)).toEqual([]);
 	});
 
-	it('searches names and numbers, never archived people', () => {
-		expect(ids('pri')).toEqual(['2']);
-		expect(ids('0123')).toEqual(['1']);
-		expect(ids('sam')).toEqual(['1']);
+	it('offers what a search found, closest first, never archived people', () => {
+		expect(ids(['2'])).toEqual(['2']);
+		expect(ids(['2', '1', '3'])).toEqual(['2', '1']);
+		expect(ids([], 'sam_okafor')).toEqual([]);
 	});
 });
 

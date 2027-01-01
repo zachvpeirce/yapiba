@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { finder } from '#lib/find.svelte.ts';
 	import { ago } from '#lib/rules.ts';
 	import { groupHref } from '#lib/links.ts';
 	import { isUnread } from '#lib/store.svelte.ts';
@@ -10,9 +11,8 @@
 	let { groups, personId }: { groups: Conversation[]; personId: string } = $props();
 
 	let search = $state('');
-	const found = $derived(
-		groups.filter((g) => g.title?.toLowerCase().includes(search.trim().toLowerCase()))
-	);
+	const matching = finder(() => search, ['groups']);
+	const found = $derived(groups.filter((g) => matching.groups?.has(g.id) ?? true));
 	const fromPeople = $derived(page.url.pathname.startsWith(resolve('/people')));
 </script>
 

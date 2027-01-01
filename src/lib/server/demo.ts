@@ -58,6 +58,8 @@ export function startDemo(env: Env): boolean {
  */
 function mayWrite(method: string, path: string, search: string) {
 	if (method === 'POST') {
+		// Searching changes nothing; it is a POST to keep what was typed out of addresses.
+		if (path === '/api/search') return true;
 		if (path === '/api/records' || path === '/api/messages') return true;
 		return path === '/settings/contacts' && search === '?/saveTiers';
 	}
