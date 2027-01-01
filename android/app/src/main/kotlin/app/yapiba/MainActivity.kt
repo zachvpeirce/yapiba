@@ -211,6 +211,7 @@ class MainActivity : Activity() {
         }
         if (synced) return tellSettings()
         synced = true
+        Push.finish(applicationContext)
         Server.sync(this) { outcome ->
             runOnUiThread {
                 when (outcome) {

@@ -49,6 +49,7 @@ export type RunView = {
 	targetKind: 'person' | 'conversation' | 'task' | 'sweep';
 	targetId: string | null;
 	targetLabel: string | null;
+	reason: string | null;
 	status: 'ok' | 'skipped' | 'error' | 'capped';
 	dryRun: boolean;
 	stepsTrace: AutomationStepTrace[];
@@ -193,6 +194,8 @@ export async function recordRun(
 	db: Db,
 	ownerId: string,
 	entry: {
+		id?: string;
+		reason?: string;
 		ruleId: string;
 		triggerKind: string;
 		targetKind: 'person' | 'conversation' | 'task' | 'sweep';
@@ -206,7 +209,7 @@ export async function recordRun(
 		finishedAt: Date;
 	}
 ): Promise<string> {
-	const id = crypto.randomUUID();
+	const id = entry.id ?? crypto.randomUUID();
 	await db.insert(automationRun).values({
 		id,
 		ownerId,
@@ -215,6 +218,7 @@ export async function recordRun(
 		targetKind: entry.targetKind,
 		targetId: entry.targetId ?? null,
 		targetLabel: entry.targetLabel?.slice(0, 120) ?? null,
+		reason: entry.reason?.slice(0, 200) ?? null,
 		status: entry.status,
 		dryRun: entry.dryRun,
 		stepsTrace: entry.stepsTrace,
@@ -242,6 +246,25 @@ export async function recordRun(
 	return id;
 }
 
+const toRunView = (r: typeof automationRun.$inferSelect): RunView => ({
+	id: r.id,
+	ruleId: r.ruleId,
+	triggerKind: r.triggerKind,
+	targetKind: r.targetKind,
+	targetId: r.targetId,
+	targetLabel: r.targetLabel,
+	reason: r.reason,
+	status: r.status,
+	dryRun: r.dryRun,
+	stepsTrace: r.stepsTrace,
+	error: r.error,
+	startedAt: r.startedAt,
+	finishedAt: r.finishedAt
+});
+
+const ofRule = (ownerId: string, ruleId: string) =>
+	and(eq(automationRun.ownerId, ownerId), eq(automationRun.ruleId, ruleId));
+
 export async function listRuns(
 	db: Db,
 	ownerId: string,
@@ -251,23 +274,24 @@ export async function listRuns(
 	const rows = await db
 		.select()
 		.from(automationRun)
-		.where(and(eq(automationRun.ownerId, ownerId), eq(automationRun.ruleId, ruleId)))
+		.where(ofRule(ownerId, ruleId))
 		.orderBy(desc(automationRun.startedAt))
 		.limit(Math.min(limit, 100));
-	return rows.map((r) => ({
-		id: r.id,
-		ruleId: r.ruleId,
-		triggerKind: r.triggerKind,
-		targetKind: r.targetKind,
-		targetId: r.targetId,
-		targetLabel: r.targetLabel,
-		status: r.status,
-		dryRun: r.dryRun,
-		stepsTrace: r.stepsTrace,
-		error: r.error,
-		startedAt: r.startedAt,
-		finishedAt: r.finishedAt
-	}));
+	return rows.map(toRunView);
+}
+
+/** Nothing once it has been pruned, or its rule removed. */
+export async function getRun(
+	db: Db,
+	ownerId: string,
+	ruleId: string,
+	id: string
+): Promise<RunView | null> {
+	const [row] = await db
+		.select()
+		.from(automationRun)
+		.where(and(ofRule(ownerId, ruleId), eq(automationRun.id, id)));
+	return row ? toRunView(row) : null;
 }
 
 /** Counts how many non-dry-run `ok` executions a rule has completed today (home time zone). */

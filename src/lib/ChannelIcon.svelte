@@ -53,7 +53,12 @@
 		Slack: 'M6 10h12M6 14h12M10 6v12M14 6v12',
 		Discord: 'M7 8a9 9 0 0 1 10 0l1 8a11 11 0 0 1-4 1.5l-1-1.5h-2l-1 1.5A11 11 0 0 1 6 16z',
 		LinkedIn: 'M4 4h16v16H4zM8 11v5M8 8h.01M12 16v-5a2 2 0 0 1 4 0v5',
-		X: 'M5 5l14 14M19 5L5 19'
+		X: 'M5 5l14 14M19 5L5 19',
+		// Not channels: the ways on a profile that no app carries.
+		Phone:
+			'M6 3h3l2 5-2.500 1.500a12 12 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z',
+		Website: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18z',
+		Address: 'M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'
 	};
 </script>
 

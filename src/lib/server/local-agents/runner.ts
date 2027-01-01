@@ -7,6 +7,7 @@
 import OpenAI from 'openai';
 import { z } from 'zod';
 import { renderTemplate } from '../../automations/expressions.ts';
+import { sourceLines, type MessageRef } from '../../automations/runs.ts';
 import { displayName } from '../../contact.ts';
 import { dayKey, isClosed, unarchived } from '../../rules.ts';
 import { zonedFormat } from '../../general.ts';
@@ -49,6 +50,8 @@ export type AugmentedBundle = {
 	conversation?: Record<string, unknown>;
 	messages: { from: string; at: string; text?: string; attachments?: string[] }[];
 	tasks: { id: string; type: string; priority: string; status: string; title: string }[];
+	/** The messages whose text is in `messages`, in the same order. */
+	read: { conversationId: string; id: string; at: Date; deleted: boolean }[];
 	/** Finished or declined this week, so an agent does not suggest the same thing again. */
 	recentlyClosed: { title: string }[];
 	renderedMessages: string;
@@ -66,6 +69,10 @@ export type LocalAgentRunResult = {
 	/** For prompt agents: `{ text, ...parsedJson }`. For decision agents: probabilities map. */
 	output: Record<string, unknown>;
 	rawText?: string;
+	/** What it was given to read, oldest first. */
+	read?: AugmentedBundle['read'];
+	/** The messages its `source` answer names, when each is one it was shown with its words. */
+	source?: MessageRef[];
 	usage?: { promptTokens?: number; completionTokens?: number };
 };
 
@@ -118,6 +125,7 @@ export async function buildAugmentedBundle(
 
 	let conversationMeta: Record<string, unknown> | undefined;
 	const messageRows: { from: string; at: string; text?: string; attachments?: string[] }[] = [];
+	const read: AugmentedBundle['read'] = [];
 	const chatMessagesForState: ChatMessage[] = [];
 	let chatChannel = '';
 	let hasUntrustedText = false;
@@ -167,6 +175,14 @@ export async function buildAugmentedBundle(
 							(m.senderName ? outsiderName(m.senderName, 80) : 'Unknown'));
 				const safeText = canReadText && !m.deleted ? untrusted(m.text, 1200) : undefined;
 				if (safeText) hasUntrustedText = true;
+				if (canReadText) {
+					read.push({
+						conversationId: m.conversationId,
+						id: m.id,
+						at: m.at,
+						deleted: !!m.deleted
+					});
+				}
 				messageRows.push({
 					from,
 					at: m.at.toISOString(),
@@ -243,9 +259,10 @@ export async function buildAugmentedBundle(
 
 	const renderedMessages = messageRows.length
 		? messageRows
+				// Numbered, so an answer can say which line it relied on.
 				.map(
-					(m) =>
-						`[${stamp(m.at)}] ${m.from}: ${m.text ?? '(text scope off)'}${m.attachments?.length ? ` [attachments: ${m.attachments.join(', ')}]` : ''}`
+					(m, i) =>
+						`#${i + 1} [${stamp(m.at)}] ${m.from}: ${m.text ?? '(text scope off)'}${m.attachments?.length ? ` [attachments: ${m.attachments.join(', ')}]` : ''}`
 				)
 				.join('\n')
 		: 'No recent messages loaded.';
@@ -290,6 +307,7 @@ export async function buildAugmentedBundle(
 		person: personView,
 		conversation: conversationMeta,
 		messages: messageRows,
+		read,
 		tasks: taskViews,
 		recentlyClosed,
 		renderedMessages,
@@ -402,7 +420,8 @@ export async function runLocalAgent(
 				kind: 'decision',
 				model: model || provider.kind,
 				durationMs: res.durationMs,
-				output: res.output
+				output: res.output,
+				...(bundle.read.length && { read: bundle.read })
 			};
 		}
 
@@ -494,9 +513,20 @@ export async function runLocalAgent(
 			const jsonChunk = rawText.match(/\{[\s\S]*\}/)?.[0];
 			if (!jsonChunk) throw new LocalAgentError('Local agent did not return valid JSON.');
 			const parsed = JSON.parse(jsonChunk);
-			const validated = outputZod ? outputZod.parse(parsed) : parsed;
+			// A bad or missing `source` costs the quote, not the run.
+			const lenient =
+				outputZod && 'source' in outputZod.shape
+					? outputZod.extend({ source: z.unknown().optional() })
+					: outputZod;
+			const validated = lenient ? lenient.parse(parsed) : parsed;
 			output = { text: rawText, ...(typeof validated === 'object' && validated ? validated : {}) };
 		}
+
+		// Only if the numbered lines were in what it was sent: otherwise a number is a guess.
+		const named = renderedUser.includes(bundle.renderedMessages)
+			? sourceLines(output.source, bundle.read.length)
+			: undefined;
+		const source = named?.map((n) => bundle.read[n - 1]);
 
 		await audit(db, {
 			who: principal,
@@ -524,6 +554,11 @@ export async function runLocalAgent(
 			durationMs,
 			output,
 			rawText,
+			...(bundle.read.length && { read: bundle.read }),
+			...(source &&
+				!source.some((m) => m.deleted) && {
+					source: source.map(({ conversationId, id }) => ({ conversationId, id }))
+				}),
 			usage: completion.usage
 				? {
 						promptTokens: completion.usage.prompt_tokens,

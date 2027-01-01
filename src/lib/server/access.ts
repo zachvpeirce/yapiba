@@ -233,6 +233,8 @@ export const ROUTES: Rule[] = [
 	{ path: '/api/messages', methods: ['POST'], need: 'messages:meta' },
 	{ path: '/api/messages/live', methods: ['GET'], need: 'messages:meta' },
 	{ path: '/api/messages/file', methods: ['GET', 'PUT'], need: 'messages:meta' },
+	// The search boxes: people, tasks and group names.
+	{ path: '/api/search', methods: ['POST'], need: 'owner' },
 	// Devices that are notified while the app is closed (web push and UnifiedPush).
 	{ path: '/api/push', methods: ['GET'], need: 'owner' },
 	{ path: '/api/push/*', methods: ['POST', 'PATCH', 'DELETE'], need: 'owner' },

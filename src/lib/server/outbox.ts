@@ -10,7 +10,7 @@ import type { InboxPage, Outgoing } from '../inbox.ts';
 import { MAX_FILE } from '../files.ts';
 import { general } from '../general.ts';
 import { closedBySending, sendTime, SOONEST } from '../rules.ts';
-import { MAX_VOICE_SECONDS, oggOpusSeconds, VOICE_TYPE, type VoiceDetails } from '../voice.ts';
+import { oggOpusSeconds, VOICE_SEND_TYPE, VOICE_TYPE, type VoiceDetails } from '../voice.ts';
 import { supportsReactions, supportsReplies } from '../channels.ts';
 import { activeBackend } from './backend/active.ts';
 import { SendError, type MessageReader, type MessageSender } from './backend/index.ts';
@@ -27,7 +27,7 @@ import {
 import { savedPeople } from './findPeople.ts';
 import type { Channel, Person } from '../types.ts';
 import { emitAutomationEvent } from './automations/events.ts';
-import { channelOn, voiceNotesOn } from './channels.ts';
+import { channelOn } from './channels.ts';
 import type { Db } from './db/index.ts';
 import { expireDraftsForConversation } from './drafts.ts';
 import {
@@ -223,7 +223,7 @@ async function describeVoice(
 	{ text, voice }: { text: string; voice: Voice }
 ) {
 	if (text) throw new Refused('A voice message goes on its own, without words.');
-	if (!voiceNotesOn(chat.channel)) {
+	if (!chat.voiceSeconds) {
 		throw new Refused(`${chat.channel} cannot take a voice message from here.`);
 	}
 	const found = await describe(db, ownerId, id);
@@ -231,7 +231,7 @@ async function describeVoice(
 	const seconds = found.mimeType === VOICE_TYPE ? oggOpusSeconds(kept.data) : undefined;
 	if (!seconds) throw new Refused('That is not a recording that can go as a voice message.');
 	// A second over is the recorder stopping late.
-	if (seconds > MAX_VOICE_SECONDS + 1) throw new Refused('That recording is too long.');
+	if (seconds > chat.voiceSeconds + 1) throw new Refused('That recording is too long.');
 	return { ...found, voice: { seconds, waveform: voice.waveform } };
 }
 
@@ -242,9 +242,10 @@ async function upload(db: Db, row: Row, beeper: MessageSender) {
 	// Never the words without the file they went with.
 	if (!kept) throw new SendError('The file is no longer here.', true);
 	const { name, mimeType, data } = kept;
-	const uploadID = await beeper.upload({ name, mimeType, data });
 	const voice = row.file?.voice;
-	return { uploadID, fileName: name, mimeType, ...(voice && { voice }) };
+	const type = voice ? VOICE_SEND_TYPE : mimeType;
+	const uploadID = await beeper.upload({ name, mimeType: type, data });
+	return { uploadID, fileName: name, mimeType: type, ...(voice && { voice }) };
 }
 
 /**

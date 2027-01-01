@@ -57,6 +57,8 @@ export type BackendChat = {
 	/** ISO time. */
 	lastActivity?: string;
 	unreadCount?: number;
+	/** The longest voice message it takes. Absent when it takes none. */
+	voiceSeconds?: number;
 	/** Everyone in it, you included (`isSelf`), which is how your own reactions are told apart. */
 	participants: BackendPerson[];
 };

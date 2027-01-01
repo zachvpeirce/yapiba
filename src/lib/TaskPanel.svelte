@@ -7,6 +7,8 @@
 	import CopyButton from '#lib/CopyButton.svelte';
 	import ProposalCard from '#lib/ProposalCard.svelte';
 	import RichText from '#lib/RichText.svelte';
+	import RuleOrigin from '#lib/RuleOrigin.svelte';
+	import SourceLines from '#lib/SourceLines.svelte';
 	import UndoBar from '#lib/UndoBar.svelte';
 	import { AGENTS, ME, assigneeName } from '#lib/agents.ts';
 	import { displayName } from '#lib/contact.ts';
@@ -41,6 +43,25 @@
 	const task = $derived(data.tasks.find((t) => t.id === taskId));
 	const who = $derived(task?.personId ? person(task.personId) : undefined);
 	const conversation = $derived(task?.conversationId ? known(task.conversationId) : undefined);
+	/** The task's contact, or else the one its chat has since been linked to. */
+	const contact = $derived(
+		who ??
+			(conversation?.kind === 'direct' && conversation.participantIds[0]
+				? person(conversation.participantIds[0])
+				: undefined)
+	);
+	let chatGone = $state(false);
+	/** A chat may have been unlinked from the task's contact since; it is still where this is from. */
+	const href = $derived.by(() => {
+		if (!task) return undefined;
+		if (chatGone) return taskHref({ ...task, conversationId: undefined });
+		const moved =
+			who && conversation?.kind === 'direct' && !conversation.participantIds.includes(who.id);
+		return taskHref(moved ? { ...task, personId: undefined } : task);
+	});
+	const opensChat = $derived(
+		!!task?.conversationId && !chatGone && !(task.type === 'identity' && task.personId)
+	);
 
 	let stored = $state.raw<Message[]>([]);
 	$effect(() => {
@@ -50,6 +71,7 @@
 		askChat({ conversation: id, limit: 10 })
 			.then((page) => {
 				seen(page.conversations);
+				chatGone = !page.conversations.length;
 				stored = page.messages;
 			})
 			// The panel still works without the last few lines.
@@ -59,6 +81,12 @@
 		[...stored, ...data.sent.filter((m) => m.conversationId === task?.conversationId)]
 			.filter((m) => !m.reaction)
 			.slice(-3)
+	);
+	/** Made by a rule or an agent: show the chat as it was then, not as it is now. */
+	const madeAt = $derived(
+		task && (task.origin || task.source === 'rule' || task.source === 'agent' || task.proposal)
+			? (task.origin?.at ?? task.since)
+			: undefined
 	);
 	const draft = $derived(data.drafts.find((d) => d.conversationId === task?.conversationId));
 
@@ -212,6 +240,10 @@
 							It stays hidden while {displayName(who)} is archived too.
 						{/if}
 					</p>
+				{/if}
+
+				{#if task.origin || task.source === 'rule'}
+					<RuleOrigin origin={task.origin} ruleId={task.ruleId} />
 				{/if}
 
 				<!-- Title & Description -->
@@ -449,14 +481,19 @@
 				{/if}
 
 				<!-- Person & conversation context -->
-				{#if who}
+				{#if who || task.conversationId}
+					{@const name = contact ? displayName(contact) : (conversation?.title ?? 'Chat')}
 					<div class="card p-3">
 						<div class="flex items-center gap-2.5">
-							<Avatar name={displayName(who)} size="sm" />
+							<Avatar {name} size="sm" />
 							<div class="min-w-0 flex-1">
-								<p class="truncate text-sm font-bold">{displayName(who)}</p>
-								{#if who.about}
-									<p class="truncate text-[11px] muted">{who.about}</p>
+								<p class="truncate text-sm font-bold">{name}</p>
+								{#if contact?.about}
+									<p class="truncate text-[11px] muted">{contact.about}</p>
+								{:else if !contact && conversation}
+									<p class="truncate text-[11px] muted">
+										{conversation.kind === 'group' ? 'Group chat' : 'Not linked to a contact'}
+									</p>
 								{/if}
 							</div>
 							{#if conversation}
@@ -464,13 +501,24 @@
 							{/if}
 						</div>
 
-						{#if recent.length}
+						{#if madeAt && task.conversationId}
+							<div class="mt-2.5 border-t border-hairline pt-2.5">
+								<p class="mb-1.5 eyebrow">As it was then</p>
+								<SourceLines
+									conversationId={task.conversationId}
+									messageIds={task.origin?.messageIds}
+									until={madeAt}
+								/>
+							</div>
+						{:else if recent.length}
 							<ul class="mt-2.5 space-y-1.5 border-t border-hairline pt-2.5">
 								{#each recent as m (m.id)}
 									<li class="flex justify-between gap-2 text-xs leading-snug">
 										<span class="min-w-0 break-words">
 											<strong class="font-semibold">
-												{m.senderId === 'me' ? 'You' : (person(m.senderId)?.name.given ?? 'Them')}:
+												{m.senderId === 'me'
+													? 'You'
+													: (person(m.senderId)?.name.given ?? m.senderName ?? 'Them')}:
 											</strong>
 											{#if m.deleted}
 												<span class="muted italic">Message deleted</span>
@@ -503,11 +551,17 @@
 							</div>
 						{/if}
 
-						<a class="mt-3 btn-primary w-full" href={taskHref(task)}>
-							{task.type !== 'identity' && conversation
-								? `Open ${conversation.channel} chat`
-								: 'Open profile'} →
-						</a>
+						{#if chatGone}
+							<p class="mt-2.5 text-[11px] muted" role="status">That chat is no longer here.</p>
+						{/if}
+
+						{#if href}
+							<a class="mt-3 btn-primary w-full" {href} onclick={() => dialog?.close()}>
+								{opensChat
+									? `Open ${conversation ? `${conversation.channel} ` : ''}chat`
+									: 'Open profile'} →
+							</a>
+						{/if}
 					</div>
 				{/if}
 			</div>

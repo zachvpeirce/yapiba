@@ -1,7 +1,8 @@
 /** The Messages search: which chats it finds and in what order, on made-up chats. */
+import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDb, type Db } from './db/index.ts';
-import { channelIdentity, conversation, message, participant } from './db/schema.ts';
+import { channelIdentity, conversation, message, participant, person } from './db/schema.ts';
 import { inbox } from './messages.ts';
 import { ensureUser } from './records.ts';
 
@@ -123,5 +124,46 @@ describe('searching messages', () => {
 			page = await search('michael', { limit: 2, before: { at: at!, id, rank: last.rank } });
 		}
 		expect(seen).toEqual(await found('michael'));
+	});
+});
+
+describe('accents and phone numbers', () => {
+	/** A direct chat that says nothing of use, and a contact for it when one is given. */
+	async function reachable(id: string, name: string, handle: string, phones?: string[]) {
+		await chat(id, [name], 'ok');
+		if (phones) {
+			await db.insert(person).values({
+				ownerId: owner,
+				id,
+				data: { name: { given: name }, phones: phones.map((value) => ({ value })) }
+			} as typeof person.$inferInsert);
+		}
+		await db
+			.update(channelIdentity)
+			.set({ handle, ...(phones && { contactId: id, confirmed: true }) })
+			.where(eq(channelIdentity.id, `${id}-${name}`));
+	}
+
+	beforeAll(async () => {
+		await reachable('soren', 'Søren Ågren', '+15555550111');
+		await reachable('voice', 'Nameless', '+12025550186');
+		await reachable('saved', 'Kit', 'kit.example', ['(212) 555-0142']);
+		await chat('wrote', ['Lee Park'], 'Ring (415) 555-0199 at the café');
+	});
+
+	it('finds an accented name typed without accents', async () => {
+		for (const typed of ['Soren', 'agren', 'søren']) expect(await found(typed)).toEqual(['soren']);
+		expect(await found('cafe')).toEqual(['wrote']);
+	});
+
+	it('finds a number however it is typed', async () => {
+		for (const typed of ['(202) 555-0186', '202-555-0186', '555-0186', '0186', '+12025550186'])
+			expect(await found(typed), typed).toEqual(['voice']);
+	});
+
+	it('finds a number in a message, and one saved on the contact', async () => {
+		expect(await found('+14155550199')).toEqual(['wrote']);
+		expect(await found('212.555.0142')).toEqual(['saved']);
+		expect((await search('4155550199')).rows[0].message.text).toContain('café');
 	});
 });

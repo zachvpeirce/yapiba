@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { displayName } from '#lib/contact.ts';
+	import { finder } from '#lib/find.svelte.ts';
 	import { findContacts } from '#lib/people.ts';
 	import { data, person } from '#lib/store.svelte.ts';
 
@@ -27,7 +28,8 @@
 	/** What is being typed; unset while the box only shows who is chosen. */
 	let typed = $state<string>();
 	let active = $state(0);
-	const found = $derived(typed?.trim() ? findContacts(data.people, typed) : []);
+	const search = finder(() => typed ?? '', ['people']);
+	const found = $derived(search.people ? findContacts(data.people, search.people) : []);
 	const open = $derived(!!typed?.trim());
 
 	function pick(id: string) {
@@ -40,7 +42,7 @@
 		if (event.key === 'Enter') {
 			// Never sends the form around it.
 			event.preventDefault();
-			if (open && found[active]) pick(found[active].id);
+			if (open && !search.waiting && found[active]) pick(found[active].id);
 		} else if (open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
 			event.preventDefault();
 			const step = event.key === 'ArrowDown' ? 1 : -1;

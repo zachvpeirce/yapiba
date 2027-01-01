@@ -70,6 +70,11 @@ beforeAll(async () => {
 		task('by-chat', { conversationId: 'chat', personId: 'ann' }),
 		task('by-person', { personId: 'ann' }),
 		task('other-chat', { conversationId: 'group', personId: 'ann' }),
+		task('about-her', {
+			conversationId: 'elsewhere',
+			personId: 'ann',
+			origin: { ruleName: 'Reconnect', runId: 'r', at: hours(-48), aboutPerson: true }
+		}),
 		task('plain-snooze', { personId: 'ann', wakeOnReply: undefined }),
 		task('snoozed-since', { personId: 'ann', statusChangedAt: hours(1) })
 	];
@@ -89,5 +94,5 @@ it('leaves a person’s task asleep when a group they are in speaks', async () =
 
 it('wakes what waits on this chat or this person, and nothing else', async () => {
 	await wakeForReply(db, me, 'chat', NOW, NOW);
-	expect((await awake()).sort()).toEqual(['by-chat', 'by-person', 'other-chat']);
+	expect((await awake()).sort()).toEqual(['about-her', 'by-chat', 'by-person', 'other-chat']);
 });

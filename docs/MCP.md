@@ -118,6 +118,12 @@ Pages are at most 50 (20 by default) and carry a `next` cursor: an ISO time and 
 reads text anyone can send, and that text could try to talk it into rewriting your prompts.
 Settings warns when both are ticked. Prefer `agents:propose`.
 
+**`agents:write` can change what a rule sends.** A rule with a `message.send` or `message.schedule`
+step can send what a local agent wrote. A token with `agents:write` can rewrite that agent's prompt,
+and so change the words sent to your contacts, without `messages:send`. The sending switch, channel
+switches, "do not contact" and the rate limit still apply. Give `agents:write` only to an agent you
+would let send, and prefer `agents:propose`.
+
 ## Settings
 
 | Tool               | Scope              | Gives                                            |

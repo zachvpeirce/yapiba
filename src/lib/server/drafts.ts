@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { and, desc, eq, lt } from 'drizzle-orm';
-import type { Draft } from '../types.ts';
+import type { Draft, Origin } from '../types.ts';
 import type { Db } from './db/index.ts';
 import { draft } from './db/schema.ts';
 import { announce } from './feed.ts';
@@ -20,6 +20,8 @@ function toDraft(row: typeof draft.$inferSelect): Draft {
 		why: row.why,
 		by: row.by,
 		...(row.ruleId && { ruleId: row.ruleId }),
+		// A date in JSON is text.
+		...(row.origin && { origin: { ...row.origin, at: new Date(row.origin.at) } }),
 		createdAt: row.createdAt,
 		...(row.basedOnMessageAt && { basedOnMessageAt: row.basedOnMessageAt })
 	};
@@ -47,6 +49,7 @@ export async function saveDraft(
 		why?: string;
 		by: string;
 		ruleId?: string;
+		origin?: Origin;
 		dedupeKey?: string;
 		basedOnMessageAt?: Date;
 	}
@@ -84,6 +87,7 @@ export async function saveDraft(
 			why: (input.why ?? '').trim().slice(0, 1000),
 			by: input.by.slice(0, 120),
 			ruleId: input.ruleId ?? null,
+			origin: input.origin ?? null,
 			dedupeKey: input.dedupeKey,
 			basedOnMessageAt: input.basedOnMessageAt ?? null,
 			status: 'pending'
@@ -102,6 +106,7 @@ export async function saveDraft(
 		why: (input.why ?? '').trim().slice(0, 1000),
 		by: input.by.slice(0, 120),
 		ruleId: input.ruleId ?? null,
+		origin: input.origin ?? null,
 		dedupeKey: null,
 		basedOnMessageAt: input.basedOnMessageAt ?? null,
 		status: 'pending'

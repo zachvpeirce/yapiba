@@ -22,6 +22,12 @@ import {
 	type AutomationStep,
 	type AutomationTrigger
 } from '../../automations/index.ts';
+import {
+	decisionScores,
+	keptOutput,
+	type MessageRef,
+	type RunOutcome
+} from '../../automations/runs.ts';
 import { displayName } from '../../contact.ts';
 import { nextBirthday } from '../../people.ts';
 import { dayKey, isClosed, isSnoozed, morningOf, snoozeTime, unarchived } from '../../rules.ts';
@@ -277,11 +283,25 @@ function computeDedupeKey(
 	}
 }
 
+const taskOutcome = (what: RunOutcome['what'], task: Task): RunOutcome => ({
+	kind: task.type === 'proposal' ? 'proposal' : 'task',
+	what,
+	taskId: task.id,
+	label: task.title.slice(0, 200)
+});
+
+const personOutcome = (what: RunOutcome['what'], person: Person): RunOutcome => ({
+	kind: 'person',
+	what,
+	personId: person.id,
+	label: displayName(person)
+});
+
 type CreateStep = Extract<AutomationStep, { action: 'task.create' }>;
 
 /** Whether an open task of this kind is already about the same chat or person. */
-function openAlready(step: CreateStep, target: EvalTarget, tasks: Task[]): boolean {
-	return tasks.some(
+function openAlready(step: CreateStep, target: EvalTarget, tasks: Task[]): Task | undefined {
+	return tasks.find(
 		(t) =>
 			!isClosed(t) &&
 			!t.archivedAt &&
@@ -424,6 +444,56 @@ async function runStepsForTarget(
 	}
 ): Promise<DryRunTargetResult> {
 	const startedAt = new Date();
+	// Known before the run is recorded, so what it makes can point to it.
+	const runId = crypto.randomUUID();
+	const origin = { ruleName: config.name, runId, at: opts.now };
+	/** What each agent step said it relied on, by step id. Empty when it did not say. */
+	const named = new Map<string, MessageRef[]>();
+
+	/** The message that set the rule off, when it is one that is stored. */
+	const setOff = async (): Promise<MessageRef[]> => {
+		if (!target.message || !target.conversation) return [];
+		const [stored] = await db
+			.select({ id: messageTable.id })
+			.from(messageTable)
+			.where(
+				and(
+					eq(messageTable.ownerId, ownerId),
+					eq(messageTable.conversationId, target.conversation.id),
+					eq(messageTable.id, target.message.id)
+				)
+			);
+		// A message just sent, or a stand-in for trying a rule, has no row under this id.
+		return stored ? [{ conversationId: target.conversation.id, id: stored.id }] : [];
+	};
+
+	/**
+	 * Where an item came from. One worded by an agent has only the lines that agent named, if any;
+	 * one worded by the rule has the message that set it off.
+	 */
+	const sourceOf = async (...templates: (string | null | undefined)[]) => {
+		const used = templates.flatMap((t) =>
+			[...(t ?? '').matchAll(/\bsteps\.(\w+)/g)].map((m) => m[1]).filter((id) => named.has(id))
+		);
+		const refs = used.length ? used.flatMap((id) => named.get(id)!) : await setOff();
+		const conversationId = target.conversation?.id ?? refs[0]?.conversationId;
+		const ids = [
+			...new Set(refs.filter((r) => r.conversationId === conversationId).map((r) => r.id))
+		].slice(0, 5);
+		return {
+			conversationId,
+			origin: {
+				...origin,
+				...(ids.length && { messageIds: ids }),
+				// The chat is only where the source is: the item is still about the person.
+				...(ids.length && target.person && !target.conversation && { aboutPerson: true })
+			}
+		};
+	};
+	/** By place in the trace: the condition a step ran, or was skipped, on. */
+	const conditions = new Map<number, string>();
+	let current: { index: number; step: AutomationStep } | undefined;
+	const traced = () => trace.map((t) => ({ ...t, condition: conditions.get(t.index) }));
 	const stepsState: Record<string, unknown> = {};
 	const trace: AutomationStepTrace[] = [];
 	const previews: string[] = [];
@@ -469,8 +539,10 @@ async function runStepsForTarget(
 			const stepIndex = trace.length;
 			const stepStart = performance.now();
 			const ctx = makeContext();
+			current = { index: stepIndex, step };
 
 			if (step.if) {
+				conditions.set(stepIndex, step.if);
 				let cond = false;
 				try {
 					cond = evaluateCondition(step.if, ctx);
@@ -551,6 +623,7 @@ async function runStepsForTarget(
 						break;
 					}
 				}
+				if (matchedIdx >= 0) conditions.set(stepIndex, step.cases[matchedIdx].if);
 				trace.push({
 					index: stepIndex,
 					id: step.id,
@@ -611,7 +684,10 @@ async function runStepsForTarget(
 					},
 					{ fetchImpl: opts.fetchImpl, now: opts.now }
 				);
-				if (step.id) stepsState[step.id] = res.output;
+				if (step.id) {
+					stepsState[step.id] = res.output;
+					if (step.action === 'agent.run') named.set(step.id, res.source ?? []);
+				}
 				const summary =
 					step.action === 'decision.ask'
 						? `${res.agentName}: ${Object.entries(res.output)
@@ -624,7 +700,18 @@ async function runStepsForTarget(
 					action: step.action,
 					status: 'ok',
 					durationMs: res.durationMs,
-					summary: summary.slice(0, 220)
+					summary: summary.slice(0, 220),
+					agent: { name: res.agentName, model: res.model },
+					...(step.action === 'decision.ask'
+						? { scores: decisionScores(config, step.id, res.output) }
+						: { output: keptOutput(res.output) }),
+					...(res.read && {
+						read: {
+							from: res.read[0].at.toISOString(),
+							to: res.read.at(-1)!.at.toISOString(),
+							messages: res.read.map(({ conversationId, id }) => ({ conversationId, id }))
+						}
+					})
 				});
 				previews.push(summary.slice(0, 220));
 				continue;
@@ -654,6 +741,9 @@ async function runStepsForTarget(
 				}
 				if (!title || already) {
 					trace.push({
+						...(already && {
+							outcomes: [taskOutcome('already-open', already)]
+						}),
 						index: stepIndex,
 						id: step.id,
 						action: 'task.create',
@@ -679,8 +769,11 @@ async function runStepsForTarget(
 				}
 
 				// Duplicate check by dedupeKey across existing tasks.
-				if (dedupeKey && records.tasks.some((t) => t.dedupeKey === dedupeKey && !t.archivedAt)) {
+				const same =
+					dedupeKey && records.tasks.find((t) => t.dedupeKey === dedupeKey && !t.archivedAt);
+				if (same) {
 					trace.push({
+						outcomes: [taskOutcome('duplicate', same)],
 						index: stepIndex,
 						id: step.id,
 						action: 'task.create',
@@ -691,16 +784,18 @@ async function runStepsForTarget(
 					continue;
 				}
 
+				const from = await sourceOf(step.title, step.reason, step.opener);
 				const id = dedupeKey ? deterministicTaskId(dedupeKey) : `rule-${crypto.randomUUID()}`;
 				const record: Task = {
 					id,
 					type: step.taskType,
 					personId: target.person?.id,
-					conversationId: target.conversation?.id,
+					conversationId: from.conversationId,
 					title,
 					reason,
 					source: 'rule',
 					ruleId,
+					origin: from.origin,
 					dedupeKey,
 					assignee: step.assignee,
 					priority: step.priority,
@@ -724,7 +819,8 @@ async function runStepsForTarget(
 					action: 'task.create',
 					status: saved.ok ? 'ok' : 'skipped',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary: saved.ok ? preview : 'Already exists'
+					summary: saved.ok ? preview : 'Already exists',
+					outcomes: [taskOutcome(saved.ok ? 'created' : 'duplicate', record)]
 				});
 				continue;
 			}
@@ -741,12 +837,17 @@ async function runStepsForTarget(
 						t.conversationId !== target.conversation.id
 					)
 						return false;
+					// A proposal waits for your own answer unless the rule asks for proposals.
+					if (!target.task && !target.person && t.type === 'proposal') {
+						if (!step.types?.includes(t.type)) return false;
+					}
 					if (step.types?.length && !step.types.includes(t.type)) return false;
 					if (step.sources?.length && !step.sources.includes(t.source ?? 'manual')) return false;
 					return true;
 				});
 				const summary = `Close ${matching.length} task(s) as ${step.status}`;
 				previews.push(summary);
+				let closed: Task[] = [];
 				if (!opts.dryRun && matching.length) {
 					const reason = step.reason ? renderTemplate(step.reason, ctx).trim() : '';
 					const changes = matching.map((t) => ({
@@ -765,6 +866,7 @@ async function runStepsForTarget(
 					for (const r of results) {
 						if (r.ok) records.versions[`task:${r.id}`] = r.version;
 					}
+					closed = matching.filter((t) => results.some((r) => r.ok && r.id === t.id));
 					if (results.some((r) => r.ok)) announce();
 				}
 				if (step.id) stepsState[step.id] = { closed: matching.length };
@@ -774,7 +876,8 @@ async function runStepsForTarget(
 					action: 'task.close',
 					status: matching.length ? 'ok' : 'skipped',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary
+					summary,
+					outcomes: closed.map((t) => taskOutcome('closed', t))
 				});
 				continue;
 			}
@@ -817,6 +920,7 @@ async function runStepsForTarget(
 					? `Snooze task until ${untilReply ? 'they reply, or ' : ''}${dayKey(until)}`
 					: 'Wake snoozed task';
 				previews.push(summary);
+				let snoozed = false;
 				if (!opts.dryRun) {
 					const updated: Task = {
 						...t,
@@ -831,6 +935,7 @@ async function runStepsForTarget(
 						{ fromAutomation: true }
 					);
 					if (r.ok) {
+						snoozed = true;
 						records.versions[`task:${t.id}`] = r.version;
 						announce();
 					}
@@ -841,7 +946,8 @@ async function runStepsForTarget(
 					action: step.action,
 					status: 'ok',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary
+					summary,
+					...(snoozed && { outcomes: [taskOutcome(until ? 'snoozed' : 'woken', t)] })
 				});
 				continue;
 			}
@@ -853,6 +959,21 @@ async function runStepsForTarget(
 					const dedupeKey = computeDedupeKey(ruleId, config, step.dedupeKey, target, ctx, opts.now);
 					const by = `Rule: ${config.name}`;
 					let preview = '';
+					const from = await sourceOf(step.title, step.reason, step.opener, step.note, step.tier);
+					const madeBy = { ruleId, origin: from.origin };
+					let outcomes: RunOutcome[] = [];
+					const proposed = (res: { id: string; added: boolean }, label: string) => {
+						if (step.id) stepsState[step.id] = res;
+						if (res.added) announce();
+						outcomes = [
+							{
+								kind: 'proposal',
+								what: res.added ? 'created' : 'duplicate',
+								taskId: res.id,
+								label: label.slice(0, 200)
+							}
+						];
+					};
 
 					if (step.kind === 'task') {
 						const title = renderTemplate(step.title!, ctx).trim();
@@ -864,15 +985,17 @@ async function runStepsForTarget(
 								const res = await propose(db, ownerId, {
 									kind: 'task',
 									by,
+
+									madeBy,
 									key: dedupeKey,
 									reason,
+									conversationId: from.conversationId,
 									title,
 									personId: target.person?.id,
 									priority: step.priority,
 									opener
 								});
-								if (step.id) stepsState[step.id] = res;
-								if (res.added) announce();
+								proposed(res, title);
 							}
 						}
 					} else if (step.kind === 'note' && target.person) {
@@ -883,13 +1006,15 @@ async function runStepsForTarget(
 							const res = await propose(db, ownerId, {
 								kind: 'note',
 								by,
+
+								madeBy,
 								key: dedupeKey,
 								reason,
+								conversationId: from.conversationId,
 								personId: target.person.id,
 								note
 							});
-							if (step.id) stepsState[step.id] = res;
-							if (res.added) announce();
+							proposed(res, displayName(target.person));
 						}
 					} else if (step.kind === 'tier' && target.person && step.tier) {
 						const tier = renderTemplate(step.tier, ctx).trim();
@@ -913,13 +1038,15 @@ async function runStepsForTarget(
 							const res = await propose(db, ownerId, {
 								kind: 'tier',
 								by,
+
+								madeBy,
 								key: dedupeKey,
 								reason,
+								conversationId: from.conversationId,
 								personId: target.person.id,
 								tier
 							});
-							if (step.id) stepsState[step.id] = res;
-							if (res.added) announce();
+							proposed(res, displayName(target.person));
 						}
 					} else {
 						trace.push({
@@ -939,7 +1066,8 @@ async function runStepsForTarget(
 						action: 'proposal.create',
 						status: 'ok',
 						durationMs: Math.round(performance.now() - stepStart),
-						summary: preview
+						summary: preview,
+						outcomes
 					});
 					continue;
 				} catch (err) {
@@ -970,10 +1098,12 @@ async function runStepsForTarget(
 				}
 				const text = renderTemplate(step.text, ctx).trim();
 				const why = renderTemplate(step.why, ctx).trim() || `Suggested by rule “${config.name}”`;
+				const from = await sourceOf(step.text, step.why);
 				const dedupeKey = computeDedupeKey(ruleId, config, step.dedupeKey, target, ctx, opts.now);
 				const preview = `Save suggested draft on ${target.conversation.channel} (${text.length} chars)`;
 				previews.push(preview);
 				let held: string | undefined;
+				let saved = false;
 				if (!opts.dryRun && text && (await answered())) held = 'You have replied';
 				else if (!opts.dryRun && text) {
 					const res = await saveDraft(db, ownerId, {
@@ -983,11 +1113,13 @@ async function runStepsForTarget(
 						why,
 						by: config.name,
 						ruleId,
+						origin: from.origin,
 						dedupeKey,
 						basedOnMessageAt: target.message?.at ?? target.conversation.theirAt
 					});
 					if (step.id) stepsState[step.id] = res;
 					held = res.why;
+					saved = res.added;
 				}
 				trace.push({
 					index: stepIndex,
@@ -995,7 +1127,10 @@ async function runStepsForTarget(
 					action: 'draft.save',
 					status: text && !held ? 'ok' : 'skipped',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary: held ?? preview
+					summary: held ?? preview,
+					...(saved && {
+						outcomes: [{ kind: 'draft', what: 'saved', conversationId: target.conversation.id }]
+					})
 				});
 				continue;
 			}
@@ -1008,6 +1143,7 @@ async function runStepsForTarget(
 								!isClosed(t) &&
 								((target.person && t.personId === target.person.id) ||
 									(!target.person &&
+										t.type !== 'proposal' &&
 										target.conversation &&
 										t.conversationId === target.conversation.id))
 						);
@@ -1101,13 +1237,15 @@ async function runStepsForTarget(
 					if (results.some((r) => r.ok)) announce();
 				}
 				if (step.id) stepsState[step.id] = { updated: candidates.length };
+				const changed = candidates.filter((t) => records.tasks.find((x) => x.id === t.id) !== t);
 				trace.push({
 					index: stepIndex,
 					id: step.id,
 					action: 'task.update',
 					status: 'ok',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary
+					summary,
+					outcomes: changed.map((t) => taskOutcome('changed', t))
 				});
 				continue;
 			}
@@ -1160,6 +1298,7 @@ async function runStepsForTarget(
 					updated.tier = tier;
 				}
 				previews.push(summary);
+				let changed = false;
 				if (!opts.dryRun) {
 					const [r] = await saveRecords(
 						db,
@@ -1168,6 +1307,7 @@ async function runStepsForTarget(
 						{ fromAutomation: true }
 					);
 					if (r.ok) {
+						changed = true;
 						records.versions[`person:${p.id}`] = r.version;
 						const idx = records.people.findIndex((x) => x.id === p.id);
 						if (idx >= 0) records.people[idx] = updated;
@@ -1183,7 +1323,8 @@ async function runStepsForTarget(
 					action: 'person.update',
 					status: 'ok',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary
+					summary,
+					...(changed && { outcomes: [personOutcome('changed', p)] })
 				});
 				continue;
 			}
@@ -1219,6 +1360,7 @@ async function runStepsForTarget(
 				const noteId = deterministicActionId('note', dedupeBase);
 				const summary = `Add note to ${displayName(p)}`;
 				previews.push(summary);
+				let noted = false;
 				if (!opts.dryRun) {
 					if (p.notes.some((n) => n.id === noteId)) {
 						trace.push({
@@ -1246,6 +1388,7 @@ async function runStepsForTarget(
 						const idx = records.people.findIndex((x) => x.id === p.id);
 						if (idx >= 0) records.people[idx] = updated;
 						target.person = updated;
+						noted = true;
 						announce();
 					}
 				}
@@ -1256,7 +1399,8 @@ async function runStepsForTarget(
 					action: 'person.note',
 					status: 'ok',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary
+					summary,
+					...(noted && { outcomes: [personOutcome('noted', p)] })
 				});
 				continue;
 			}
@@ -1285,6 +1429,9 @@ async function runStepsForTarget(
 				if (!opts.dryRun && parts.length) {
 					const anchor = target.conversation.lastAt ?? opts.now;
 					const set: Partial<typeof convTable.$inferInsert> = { updatedAt: opts.now };
+					if (step.soon || step.needsReply === true || step.priority === true) {
+						set.ruleMark = { ...origin, ruleId, messageAt: anchor };
+					} else if (step.needsReply === false || step.priority === false) set.ruleMark = null;
 					if (step.soon) set.soon = step.soon;
 					if (step.needsReply === true) {
 						set.needsReplyAt = opts.now;
@@ -1335,7 +1482,11 @@ async function runStepsForTarget(
 					action: 'conversation.flag',
 					status: 'ok',
 					durationMs: Math.round(performance.now() - stepStart),
-					summary
+					summary,
+					...(!opts.dryRun &&
+						parts.length && {
+							outcomes: [{ kind: 'flag', what: 'flagged', conversationId: target.conversation.id }]
+						})
 				});
 				continue;
 			}
@@ -1417,7 +1568,14 @@ async function runStepsForTarget(
 						status: out.state === 'failed' ? 'error' : 'ok',
 						durationMs: Math.round(performance.now() - stepStart),
 						summary: out.state === 'failed' ? (out.problem ?? 'Send failed') : preview,
-						...(out.state === 'failed' && { error: out.problem ?? 'Send failed' })
+						...(out.state === 'failed' && { error: out.problem ?? 'Send failed' }),
+						outcomes: [
+							{
+								kind: 'message',
+								what: out.state === 'failed' ? 'failed' : 'sent',
+								conversationId: conv.id
+							}
+						]
 					});
 				} catch (err) {
 					if (err instanceof Refused) {
@@ -1520,7 +1678,8 @@ async function runStepsForTarget(
 						action: 'message.schedule',
 						status: 'ok',
 						durationMs: Math.round(performance.now() - stepStart),
-						summary: preview
+						summary: preview,
+						outcomes: [{ kind: 'message', what: 'scheduled', conversationId: conv.id }]
 					});
 				} catch (err) {
 					if (err instanceof Refused) {
@@ -1616,7 +1775,8 @@ async function runStepsForTarget(
 						action: 'message.react',
 						status: 'ok',
 						durationMs: Math.round(performance.now() - stepStart),
-						summary: preview
+						summary: preview,
+						outcomes: [{ kind: 'message', what: 'reacted', conversationId: target.conversation.id }]
 					});
 				} catch (err) {
 					if (err instanceof Refused) {
@@ -1646,6 +1806,8 @@ async function runStepsForTarget(
 			!acted && (stopped || effects.some((s) => s.status === 'skipped')) ? 'skipped' : 'ok';
 		if (!opts.dryRun) {
 			await recordRun(db, ownerId, {
+				id: runId,
+				reason: target.reason,
 				ruleId,
 				triggerKind,
 				targetKind: target.targetKind,
@@ -1653,7 +1815,7 @@ async function runStepsForTarget(
 				targetLabel: target.targetLabel,
 				status,
 				dryRun: false,
-				stepsTrace: trace,
+				stepsTrace: traced(),
 				startedAt,
 				finishedAt
 			});
@@ -1677,8 +1839,21 @@ async function runStepsForTarget(
 	} catch (err) {
 		const finishedAt = new Date();
 		const message = err instanceof Error ? err.message : 'Automation step failed';
+		// So the run shows which step it stopped at.
+		if (current && !trace.some((t) => t.index === current!.index)) {
+			trace.push({
+				index: current.index,
+				id: current.step.id,
+				action: current.step.action,
+				status: 'error',
+				durationMs: 0,
+				error: message.slice(0, 300)
+			});
+		}
 		if (!opts.dryRun) {
 			await recordRun(db, ownerId, {
+				id: runId,
+				reason: target.reason,
 				ruleId,
 				triggerKind,
 				targetKind: target.targetKind,
@@ -1686,7 +1861,7 @@ async function runStepsForTarget(
 				targetLabel: target.targetLabel,
 				status: 'error',
 				dryRun: false,
-				stepsTrace: trace,
+				stepsTrace: traced(),
 				error: message,
 				startedAt,
 				finishedAt

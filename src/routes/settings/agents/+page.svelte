@@ -183,7 +183,7 @@
 		'agents:write': {
 			group: 'Local agents',
 			label:
-				'Create and change local agents and their prompts directly. With “Read message text”, text in a message could try to rewrite your prompts',
+				'Create and change local agents and their prompts directly. With “Read message text”, text in a message could try to rewrite your prompts. If a rule sends what a local agent writes, this changes what is sent, even without “Send”',
 			badge: 'write'
 		},
 		'settings:read': {

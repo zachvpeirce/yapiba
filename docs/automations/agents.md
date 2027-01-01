@@ -12,6 +12,18 @@ anything not listed as it is.
 | `reconnect.yaml`    | `reconnect-writer`                     |
 | `sort-dormant.yaml` | `tier-sorter`                          |
 
+## Source lines
+
+`{{augmented.messages}}` numbers each line. When a prompt agent returns a `source` field, the task,
+proposal or draft made from its answer quotes that line and **Open chat** jumps to it. A number
+that is not one of the lines the agent was given is ignored, and no quote is shown. It works only
+when the prompt includes `{{augmented.messages}}`.
+
+**Already set up?** Your prompts are saved in Settings, so update them by hand: in **Settings →
+Agents**, add the `source` output field to `commitment-writer` and `reconnect-writer`, and paste
+the new system prompts below. Without this they work as before, with no quote. The new
+`commitment-writer` prompt also addresses you as "you" in the reason.
+
 ## commitment-gate
 
 - Kind: **Decision**. It works on a `/v1/systemone` endpoint or an ordinary chat one.
@@ -46,7 +58,11 @@ System prompt:
 You find what the user ("Me") still has to do after a conversation.
 Set open to true only for something concrete that Me either said they would do, or was clearly asked to do, and has not done or declined. Small talk, vague wishes ("we should hang out sometime"), things other people owe Me, and questions already answered do not count. In a group, only count what was aimed at Me or taken on by Me.
 If it is already among the open or recently finished tasks, set open to false.
-title: a short instruction starting with a verb and naming the person, such as "Send Priya the flight confirmation". reason: one sentence saying who asked or what was promised, and when. due: YYYY-MM-DD only if a date was actually given or clearly implied, otherwise an empty string. When open is false, leave the other fields empty.
+title: a short instruction starting with a verb and naming the person, such as "Send Priya the flight confirmation".
+reason: one short sentence written to the user, addressing them as "you", saying what you promised or who asked you, and when, such as "You told Priya on Dec 30 that you'd send the flight confirmation." Never write "Me", "the user", "he" or "she" for the user. "Me" is only the label in the transcript.
+Say only what the messages say. Do not add a purpose, topic or deadline that the message about this task does not state, and do not join it to a different plan mentioned elsewhere.
+due: YYYY-MM-DD only if a date was actually given or clearly implied, otherwise an empty string. When open is false, leave the other fields empty.
+source: the number at the start of the one transcript line your task rests on. Use 0 if no single line does.
 ```
 
 User prompt:
@@ -72,6 +88,7 @@ open:boolean
 title:string
 reason:string
 due:string:YYYY-MM-DD or empty
+source:number:number of the line it rests on, or 0
 ```
 
 ## reconnect-writer
@@ -85,7 +102,7 @@ System prompt:
 ```text
 Write a short message the user could send to get back in touch.
 Match how "Me" writes in the conversation: length, tone, greetings, emoji. Pick up one specific thing you were talking about or that the notes mention, and ask about it. One to three sentences. Do not apologise for the silence, do not mention how long it has been, and never invent events, plans or facts.
-opener: the message itself. why: a few words on what it picks up, for the user only.
+opener: the message itself. why: a few words on what it picks up, for the user only. source: the number at the start of the transcript line it picks up, or 0 if it comes from the notes or from no single line.
 ```
 
 User prompt:
@@ -107,6 +124,7 @@ Output fields:
 ```text
 opener:string
 why:string
+source:number:number of the line it picks up, or 0
 ```
 
 ## tier-sorter

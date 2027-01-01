@@ -57,6 +57,9 @@ Planned, not added: shadcn-svelte.
 ## Layout
 
 - `src/lib/rules.ts`: pure rules, tested in `rules.spec.ts`
+- `src/lib/server/search.ts`: how every search box matches, in Postgres (names forgiving, messages and
+  tasks by their words; `docs/SEARCH.md`). `find.svelte.ts` asks it from a screen; `search.ts`
+  only splits what was typed. Use these for a new search box
 - `src/lib/store.svelte.ts`: what screens show (one shared copy, so `ssr = false`)
 - `src/lib/sync.svelte.ts`, `changes.ts`: autosave. Just edit a person or task record
 - `src/lib/server/`: `records.ts` (load, save, validation), `access.ts`, `auth.ts`, `db/`
@@ -78,6 +81,9 @@ Planned, not added: shadcn-svelte.
 - `src/lib/server/setup/`, `routes/setup/`: the first-run wizard; each `server/setup/<area>.ts`
   is one step, picked up by being there
 - `src/lib/server/singleton.ts`: one copy runs the timers
+- `src/lib/ZoneNotice.svelte`, `zoneNotice.ts`: says when this device's clocks differ from the zone
+  in Settings, and offers to switch. It never switches by itself; "Keep" is remembered per device
+  until its zone changes. `zoneWatch.svelte.ts` redraws dates when the zone changes
 - `src/lib/settings.ts` lists the Settings sections; `routes/settings/` holds one folder each
 - `src/lib/plain.ts`: some messages are stored as HTML; anything showing or reading their text
   goes through `plainText`
@@ -105,13 +111,16 @@ Planned, not added: shadcn-svelte.
   `systemone.ts` asks it, for the test set. The app uses no model: `reply.ts` decides by rules
 - `src/lib/files.ts`, `server/files.ts`, `AttachmentView.svelte`: attachments. Fetched from
   Beeper when viewed, never kept; one you are sending is kept in `outbox_file` until it has gone
-- `src/lib/voice.ts`, `VoiceRecorder.svelte`: voice messages. Off per channel (`voiceNotes` in
-  `channels.ts`) until tried on a real chat; `YAP_VOICE_NOTES` turns named ones on to try them
+- `src/lib/voice.ts`, `VoiceRecorder.svelte`: voice messages, offered only where the source says
+  the chat takes them (`conversation.voice_seconds`)
 - `src/lib/emoji.ts`, `emojiData.ts`, `EmojiSuggest.svelte`: `:shortcode` emoji in the reply box
 - `src/lib/newChat.ts`, `server/findPeople.ts`, `routes/messages/new`: starting a chat. One search
   of existing chats, saved contacts and, on the network picked, people found there; the first one
   chosen sets the network, and more make a group
-- `src/lib/{Messages,Profile}.svelte`: the two views of a person
+- `src/lib/{Messages,Profile}.svelte`: the two views of a person. The profile is `AboutCard.svelte`
+  (edited in place), `Channels.svelte` (a row for each way to reach them; `ChatSearch.svelte` links a
+  chat) and `ProfileEditor.svelte` (every field, saved together). `profileEdit.ts` turns a contact
+  into rows and back, tested in `profileEdit.spec.ts`; `profileEditing.svelte.ts` holds the open form
 - `src/lib/RichText.svelte`, `linkify.ts`: how any text with links is shown; never `{@html}`
 - `src/lib/CommandPalette.svelte` (⌘K: jump, add a task or note), `ContextPeek.svelte` (who they
   are, beside a chat), `ProposalCard.svelte` (an agent's suggestion), `taskSignals.ts` (which one
@@ -282,7 +291,8 @@ Message text is never logged. A deleted message keeps its text. A reaction writt
 a reaction (`isReaction` in `rules.ts`). A WebSocket event only says what to read; its contents are
 never stored. `beeper/health.ts` says how each channel is doing, in our own words. Linking a handle
 is never done on a name alone, and a link removed is not made again. The owner can link any sender
-to any contact by hand (`LinkPrompt.svelte`) and unlink on the profile (`LinkedChats.svelte`).
+to any contact by hand (`LinkPrompt.svelte`), or link and remove chats on the profile (`ChatSearch.svelte`,
+`Channels.svelte`).
 
 A one-to-one chat is unanswered when they spoke last (a closing "thanks" counts;
 `classify/reply.ts` says how soon), unless they look automated (`classify/automated.ts`; rules, no
