@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { madeUpWebm } from './voice.standin.ts';
-import { oggOpusSeconds, waveform, webmToOgg } from './voice.ts';
+import { oggOpusSeconds, voiceSeconds, waveform, webmToOgg } from './voice.ts';
 
 /** Walks the pages of an Ogg file, checking each one's checksum as a player would. */
 function pages(ogg: Uint8Array) {
@@ -98,4 +98,14 @@ describe('waveform', () => {
 	it('is flat for silence', () => {
 		expect(waveform(new Float32Array(100), 3)).toEqual([0, 0, 0]);
 	});
+});
+
+it('reads what a chat says about voice messages', () => {
+	// WhatsApp takes Ogg only when the codec is named.
+	expect(voiceSeconds({ 'audio/ogg': 0, 'audio/ogg; codecs=opus': 2 })).toBe(300);
+	expect(voiceSeconds({ 'audio/ogg': 1 }, 60)).toBe(60);
+	expect(voiceSeconds({ '*/*': 2 }, 3600)).toBe(300);
+	expect(voiceSeconds({ 'audio/ogg; codecs=opus': -2, '*/*': 2 })).toBeUndefined();
+	expect(voiceSeconds({ 'audio/mp4': 2 })).toBeUndefined();
+	expect(voiceSeconds(undefined)).toBeUndefined();
 });

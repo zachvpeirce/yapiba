@@ -136,13 +136,14 @@ contact's channels.
 - Read on screen here is remembered here; Beeper is never told.
 - An unlinked sender has their own screen, with "Is this ...?" for suggested contacts and
   "New contact", and "Link to a contact" to search for any contact you have.
-- A profile lists every sender linked to it, including those a network gives no username for
-  (usual on Facebook; their link is kept here only, not in Google). "Unlink" takes the handle
-  off the contact too, and it is not linked by itself again.
-- A channel handle on a profile can be edited. Chats that matched only the old value are
-  unlinked at the next read, and ones matching the new value link then.
-- Saying yes adds the number to the contact's phones, so Google Contacts gets it. Removing
-  the channel from the contact unlinks it for good.
+- A profile has one row for each way to reach them, including senders a network gives no
+  username for (usual on Facebook; their link is kept here only, not in Google). "Remove" takes
+  the handle off the contact, and it is not linked by itself again. The phone number stays on the
+  contact until its own row is removed.
+- "+ Channel" on a profile searches your one-to-one chats and links the one you choose.
+- "Edit profile" changes a number or username. Chats that matched only the old value are
+  unlinked, and ones matching the new value link, when you save.
+- Saying yes adds the number to the contact's phones, so Google Contacts gets it.
 - With real messages the Send button is off unless sending is set up (below).
 - Tried with 3,001 made-up chats; queries timed with 200,000 messages (list about 20 ms; search times
   are in [SEARCH.md](SEARCH.md)).
@@ -251,19 +252,20 @@ paperclip, or paste it.
 - Copies are thrown away a day after the message is sent, cancelled or cleared.
 - `node build` outside the container needs `BODY_SIZE_LIMIT=26M`.
 
-**Voice messages.** Where a channel takes them, an empty reply box has a microphone button. Tap
+**Voice messages.** Where a chat takes them, an empty reply box has a microphone button. Tap
 it, speak, tap **Done**, play it back, then Send or Schedule. A recording goes on its own,
-without words, up to 5 minutes. Agents and rules cannot send one.
+without words, up to 5 minutes or the chat's own shorter limit. Agents and rules cannot send one.
 
+- There is nothing to set up. Each chat says what it accepts: Beeper in the chat's
+  `capabilities`, a Matrix bridge in the room's `com.beeper.room_features`. It is read with the
+  chat and kept (`conversation.voice_seconds`). A chat that says nothing shows no button.
 - The browser records Opus, which is repacked from WebM into Ogg on your device
   (`src/lib/voice.ts`), not encoded again. The server reads the length from the audio.
-- Beeper is told it is a `voice-note`; a Matrix message is marked as MSC3245 voice.
+- Beeper is told it is a `voice-note`; a Matrix message is marked as MSC3245 voice. Both are
+  told `audio/ogg; codecs=opus`.
 - It needs an `https` address (or `localhost`), and a browser that records Opus. A browser that
   cannot shows no button.
-- **Every channel is off until it has been tried.** Name the ones to try in `YAP_VOICE_NOTES`,
-  such as `YAP_VOICE_NOTES=WhatsApp,Signal`, and restart. Send one to yourself and check on a
-  phone that it arrives as a voice message, not a file, and plays. A channel that works is then
-  switched on in `src/lib/channels.ts`.
+- A network saying it takes voice messages has not been checked against how one arrives.
 
 Not known until tried for real: whether the read-only token may fetch files, which addresses
 Beeper gives, which file types and sizes each network accepts, and whether HEIC photos show

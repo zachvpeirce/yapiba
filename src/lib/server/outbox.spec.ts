@@ -282,7 +282,11 @@ const voiceNote = (id = 'one') => ({
 	voice: { waveform: [0, 512, 1024] }
 });
 
-it('sends no voice message on a channel not switched on for it', async () => {
+/** Says the chat takes voice messages, as ingest would from what Beeper said. */
+const takesVoice = (voiceSeconds = 300) =>
+	db.update(conversation).set({ voiceSeconds }).where(eq(conversation.id, 'chat'));
+
+it('sends no voice message to a chat that takes none', async () => {
 	await record();
 	await expect(sendMessage(db, me, voiceNote(), beeper(), NOW)).rejects.toThrow(Refused);
 	await expect(scheduleMessage(db, me, { ...voiceNote(), at: later(3_600_000) })).rejects.toThrow(
@@ -292,20 +296,27 @@ it('sends no voice message on a channel not switched on for it', async () => {
 });
 
 it('sends a recording as a voice message, with its length read from the audio', async () => {
-	vi.stubEnv('YAP_VOICE_NOTES', 'signal, whatsapp');
+	await takesVoice();
 	await record();
 	const sent = await sendMessage(db, me, voiceNote(), beeper(), NOW);
 	const seconds = 2 - 312 / 48_000;
 	expect(sent.file?.voice).toEqual({ seconds, waveform: [0, 512, 1024] });
 	expect(pretend.sent).toMatchObject([
-		{ attachment: { mimeType: 'audio/ogg', type: 'voice-note', duration: seconds } }
+		{ attachment: { mimeType: 'audio/ogg; codecs=opus', type: 'voice-note', duration: seconds } }
 	]);
 	// Beeper is told nothing it does not take.
 	expect(pretend.sent[0].attachment).not.toHaveProperty('voice');
 });
 
+it('refuses a recording longer than the chat takes', async () => {
+	await takesVoice(1);
+	await record('one', 'audio/ogg', webmToOgg(madeUpWebm(200).webm));
+	await expect(sendMessage(db, me, voiceNote(), beeper(), NOW)).rejects.toThrow('too long');
+	expect(pretend.sent).toEqual([]);
+});
+
 it('keeps a voice message a voice message when it is scheduled', async () => {
-	vi.stubEnv('YAP_VOICE_NOTES', 'WhatsApp');
+	await takesVoice();
 	await record();
 	const held = await scheduleMessage(db, me, { ...voiceNote(), at: later(3_600_000) }, NOW);
 	expect(held.file?.voice).toBeDefined();
@@ -314,7 +325,7 @@ it('keeps a voice message a voice message when it is scheduled', async () => {
 });
 
 it('refuses words with a voice message, and what is not a recording', async () => {
-	vi.stubEnv('YAP_VOICE_NOTES', 'WhatsApp');
+	await takesVoice();
 	await record();
 	await expect(
 		sendMessage(db, me, { ...voiceNote(), text: 'hello' }, beeper(), NOW)

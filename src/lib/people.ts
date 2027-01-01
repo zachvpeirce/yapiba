@@ -239,9 +239,40 @@ export function nextBirthday(birthday: Birthday, now: Date) {
 
 export function birthdayText(birthday: Birthday, now: Date): string {
 	const date = UTC_MONTH_DAY.format(new Date(Date.UTC(2000, birthday.month - 1, birthday.day)));
+	return `${date}, ${birthdayCountdown(birthday, now)}`;
+}
+
+/** How long until it, and the age it brings where the year is known. */
+export function birthdayCountdown(birthday: Birthday, now: Date): string {
 	const { inDays, turns } = nextBirthday(birthday, now);
 	const when = inDays === 0 ? 'today' : inDays === 1 ? 'tomorrow' : `in ${inDays} days`;
-	return `${date}, ${when}${turns ? `, turning ${turns}` : ''}`;
+	return `${when}${turns ? `, turning ${turns}` : ''}`;
+}
+
+/** A birthday as typed: month 0 and an empty day mean not chosen. */
+export type BirthdayParts = { month: number; day: number | null; year: number | null };
+
+/** The birthday typed, nothing when both month and day are empty, or null while it is not one. */
+export function readBirthday({ month, day, year }: BirthdayParts): Birthday | undefined | null {
+	if (!month && !day) return undefined;
+	if (!month || !day || !Number.isInteger(day) || !isRealDate(month, day)) return null;
+	if (year && !(Number.isInteger(year) && year >= 1900 && year <= 2100)) return null;
+	return { month, day, ...(year && { year }) };
+}
+
+export const birthdayParts = (birthday: Birthday | undefined): BirthdayParts => ({
+	month: birthday?.month ?? 0,
+	day: birthday?.day ?? null,
+	year: birthday?.year ?? null
+});
+
+/** Why what was typed is not a birthday, if it is not. */
+export function birthdayProblem(parts: BirthdayParts): string | undefined {
+	if (readBirthday(parts) !== null) return;
+	const { month, day, year } = parts;
+	if (!month || !day) return 'Choose both a month and a day.';
+	if (year && (year < 1900 || year > 2100)) return 'Use a four-digit year, or leave it empty.';
+	return 'Pick a real month and day.';
 }
 
 /** True when the month and day exist (February 29 counts). */

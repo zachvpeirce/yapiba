@@ -39,9 +39,11 @@ export async function wakeForReply(
 
 	let woke = false;
 	for (const { row, record } of waiting) {
-		const about = record.conversationId
-			? record.conversationId === conversationId
-			: !!record.personId && contacts.has(record.personId);
+		const about =
+			record.conversationId === conversationId ||
+			((!record.conversationId || !!record.origin?.aboutPerson) &&
+				!!record.personId &&
+				contacts.has(record.personId));
 		if (!about) continue;
 		const changed = await db
 			.update(task)

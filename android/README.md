@@ -8,13 +8,13 @@ server's test notification were tried there too.
 
 ## What it does
 
-| Part                   | How                                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
-| The app                | `MainActivity`: your address in a web view, signed in as in a browser                    |
-| First run and settings | `SettingsActivity`: the address, notifications, bridge sign-ins                          |
-| Notifications          | `PushServiceImpl` hears from a UnifiedPush distributor (such as ntfy) and shows a notice |
-| Registration           | `Server.subscribe` posts the endpoint to `POST /api/push/subscribe` with your sign-in    |
-| Bridge sign-ins        | A button that opens `/settings/channels/matrix`                                          |
+| Part                   | How                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| The app                | `MainActivity`: your address in a web view, signed in as in a browser                      |
+| First run and settings | `SettingsActivity`: the address, notifications, bridge sign-ins                            |
+| Notifications          | `PushServiceImpl` hears from a UnifiedPush distributor (Google or ntfy) and shows a notice |
+| Registration           | `Server.subscribe` posts the endpoint to `POST /api/push/subscribe` with your sign-in      |
+| Bridge sign-ins        | A button that opens `/settings/channels/matrix`                                            |
 
 Open **App settings** again by holding the app's icon.
 
@@ -36,19 +36,24 @@ or bridge secrets, and it is left out of Android's backups.
 
 ## Status
 
-| Part                                  | State                               |
-| ------------------------------------- | ----------------------------------- |
-| Web view, links, Back, keyboard       | Tried in the emulator               |
-| Notification with the app closed, tap | Tried in the emulator, through ntfy |
-| File upload and download              | Written, not tried                  |
-| Sign-in with a password, and out      | Tried in the emulator               |
-| Sign-in with a provider               | Not tried                           |
-| Registering with your Yapiba, Test    | Tried in the emulator               |
-| Launcher, themed, notification icons  | Tried in the emulator               |
-| Bridge sign-ins                       | Not tried since the page was added  |
+| Part                                  | State                                          |
+| ------------------------------------- | ---------------------------------------------- |
+| Web view, links, Back, keyboard       | Tried in the emulator                          |
+| Notification with the app closed, tap | Tried in the emulator, through Google and ntfy |
+| File upload and download              | Written, not tried                             |
+| Sign-in with a password, and out      | Tried in the emulator                          |
+| Sign-in with a provider               | Not tried                                      |
+| Registering with your Yapiba, Test    | Tried in the emulator                          |
+| Launcher, themed, notification icons  | Tried in the emulator                          |
+| Bridge sign-ins                       | Not tried since the page was added             |
 
 ## Notifications and the server
 
+- Delivery is either **Google (built in)**, on a phone with Play services, or a distributor app
+  such as ntfy. With both, the app asks, and **App settings** can change it later. Changing it starts
+  that device's notification choices afresh. No Google key or Firebase project is needed: your
+  server's own push key is enough. `GoogleDistributor` stands in for the library's receiver, which
+  would step aside whenever a distributor app is installed.
 - The app registers with `POST /api/push/subscribe` once you are signed in, using the server's key
   from `GET /api/push`. It appears under Settings, Notifications, where its choices are made.
 - Turn it off or remove it there and it stays off from the next time the app opens. Signing out ends
@@ -117,7 +122,7 @@ The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Its version is t
 1. On the phone, turn on Developer options (tap Build number seven times), then USB debugging.
 2. Plug it in, accept the prompt, and run
    `"$ANDROID_HOME/platform-tools/adb" install -r android/app/build/outputs/apk/debug/app-debug.apk`.
-3. Install a UnifiedPush distributor, such as ntfy.
+3. On a phone without Google Play services, install a UnifiedPush distributor, such as ntfy.
 4. Open Yapiba, give it your address, then hold its icon, **App settings**, **Turn on
    notifications**.
 

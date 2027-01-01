@@ -15,13 +15,16 @@ import {
 	or,
 	sql,
 	type SQL,
-	gt
+	gt,
+	asc,
+	lte
 } from 'drizzle-orm';
 import { SAID, type ChatPage, type InboxPage, type InboxQuery } from '../inbox.ts';
 import type { Mark, Marks, Tidy } from '../inbox.ts';
 import { plainText, previewText } from '../plain.ts';
 import { CALL_TAKEN, callTaken, isReaction } from '../rules.ts';
 import { attachmentLine } from '../files.ts';
+import { e164 } from '../handles.ts';
 import { looksAutomated } from './classify/automated.ts';
 import { judge, RULES } from './classify/reply.ts';
 import { supportsReceipts } from '../channels.ts';
@@ -31,10 +34,12 @@ import {
 	type Conversation,
 	type Draft,
 	type Message,
+	type Person,
 	type Quote,
 	type Receipt,
 	type StoredAttachment
 } from '../types.ts';
+import type { MessageRef } from '../automations/runs.ts';
 import type { Db } from './db/index.ts';
 import {
 	channelIdentity,
@@ -515,6 +520,9 @@ const waiting = () =>
 		)
 	)!;
 
+/** A LIKE pattern for text anywhere, with its wildcards taken as written. */
+export const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+
 const chatNames = sql`concat_ws(' ', ${conversation.title},
 	(select string_agg(concat_ws(' ', i.name, ${personName}), ' ') ${members}))`;
 
@@ -684,6 +692,7 @@ function shape(
 		id: row.id,
 		channel: row.channel as Channel,
 		kind: row.kind,
+		...(row.voiceSeconds && { voiceSeconds: row.voiceSeconds }),
 		title: row.title || here[0]?.name || here[0]?.handle || 'Unknown',
 		...(row.kind === 'direct' && { handle: here[0]?.handle }),
 		participantIds: [...new Set(here.flatMap((m) => linked(m) || []))],
@@ -705,6 +714,17 @@ function shape(
 		...(row.priorityAt &&
 			row.lastMessageAt &&
 			row.priorityAt >= row.lastMessageAt && { priority: true }),
+		// Only while it is still about the newest message.
+		...(row.ruleMark &&
+			row.lastMessageAt &&
+			new Date(row.ruleMark.messageAt) >= row.lastMessageAt && {
+				ruleMark: {
+					ruleId: row.ruleMark.ruleId,
+					ruleName: row.ruleMark.ruleName,
+					runId: row.ruleMark.runId,
+					at: new Date(row.ruleMark.at)
+				}
+			}),
 		...(automated && { automated }),
 		flagged: asked,
 		noReplies: row.noReplies,
@@ -1005,6 +1025,128 @@ export async function chat(db: Db, ownerId: string, query: ChatQuery): Promise<C
 }
 
 /**
+ * The messages behind ids kept by a run or an item, oldest first. One that is gone is left out.
+ * Text is only ever resolved here, for whoever is looking now.
+ */
+export async function messagesByRef(db: Db, ownerId: string, refs: MessageRef[]) {
+	if (!refs.length) return [];
+	const rows = await db
+		.select()
+		.from(message)
+		.where(
+			and(
+				eq(message.ownerId, ownerId),
+				or(
+					...refs.map((r) =>
+						and(eq(message.conversationId, r.conversationId), eq(message.id, r.id))
+					)
+				)
+			)
+		)
+		.orderBy(asc(message.at), asc(message.id));
+	return lines(db, ownerId, rows);
+}
+
+/**
+ * A chat as it stood when something was made from it: around its source messages, or the last few
+ * before then. Nothing newer than `until` is shown.
+ */
+export async function messagesAround(
+	db: Db,
+	ownerId: string,
+	{ conversationId, ids, until }: { conversationId: string; ids: string[]; until: Date }
+) {
+	const here = and(
+		eq(message.ownerId, ownerId),
+		eq(message.conversationId, conversationId),
+		eq(message.reaction, false)
+	);
+	const sources = ids.length
+		? await db
+				.select()
+				.from(message)
+				.where(
+					and(
+						eq(message.ownerId, ownerId),
+						eq(message.conversationId, conversationId),
+						inArray(message.id, ids)
+					)
+				)
+				.orderBy(asc(message.at), asc(message.id))
+		: [];
+	const upTo = lte(message.at, until);
+	const newest = (where: SQL | undefined, limit: number) =>
+		db
+			.select()
+			.from(message)
+			.where(and(here, upTo, where))
+			.orderBy(desc(message.at), desc(message.id))
+			.limit(limit);
+	const [first, last] = [sources[0], sources.at(-1)];
+	const rows = first
+		? [
+				...(
+					await newest(
+						sql`(${message.at}, ${message.id}) < (${first.at.toISOString()}::timestamptz, ${first.id})`,
+						3
+					)
+				).reverse(),
+				// Everything from the first source to the last, so no gap reads as one exchange.
+				...(await db
+					.select()
+					.from(message)
+					.where(
+						and(
+							here,
+							sql`(${message.at}, ${message.id}) >= (${first.at.toISOString()}::timestamptz, ${first.id})`,
+							sql`(${message.at}, ${message.id}) <= (${last!.at.toISOString()}::timestamptz, ${last!.id})`
+						)
+					)
+					.orderBy(asc(message.at), asc(message.id))
+					.limit(30)),
+				...(await db
+					.select()
+					.from(message)
+					.where(
+						and(
+							here,
+							upTo,
+							sql`(${message.at}, ${message.id}) > (${last!.at.toISOString()}::timestamptz, ${last!.id})`
+						)
+					)
+					.orderBy(asc(message.at), asc(message.id))
+					.limit(3))
+			]
+		: (await newest(undefined, 5)).reverse();
+	return {
+		messages: await lines(db, ownerId, rows),
+		/** A source message it had is not there any more. */
+		missing: sources.length < ids.length
+	};
+}
+
+/** Enough of each message to quote it. */
+async function lines(
+	db: Db,
+	ownerId: string,
+	rows: (typeof message.$inferSelect)[]
+): Promise<Message[]> {
+	const sender = await senders(
+		db,
+		ownerId,
+		rows.map((m) => m.senderId)
+	);
+	return rows.map((m) => ({
+		id: m.id,
+		conversationId: m.conversationId,
+		...sender(m.senderId, m.fromMe),
+		text: m.deleted ? '' : plainText(m.text) || attachmentLine(m.attachments),
+		at: m.at,
+		...(m.deleted && { deleted: true })
+	}));
+}
+
+/**
  * What was on screen has been read here, and says which of these chats were unread until now.
  * Telling the message source is for the caller (`syncRead` in `outbox.ts`).
  */
@@ -1080,8 +1222,8 @@ export async function mark(
 		const set = {
 			read: { seenAt: at, markedUnread: false },
 			unread: { markedUnread: true },
-			noReply: { noReplyAt: at, needsReplyAt: null },
-			needsReply: { noReplyAt: null, needsReplyAt: at }
+			noReply: { noReplyAt: at, needsReplyAt: null, ruleMark: null },
+			needsReply: { noReplyAt: null, needsReplyAt: at, ruleMark: null }
 		}[action];
 		await db.update(conversation).set(set).where(one(ownerId, id));
 	}
@@ -1211,7 +1353,12 @@ export async function lastContact(db: Db, ownerId: string): Promise<Record<strin
 	return Object.fromEntries(rows.map((r) => [r.personId!, r.at]));
 }
 
-type Practice = { conversations: Conversation[]; messages: Message[]; drafts: Draft[] };
+type Practice = {
+	people?: Person[];
+	conversations: Conversation[];
+	messages: Message[];
+	drafts: Draft[];
+};
 
 /** Puts the made-up conversations in the tables, so practice uses the same screens. */
 export async function seedPractice(db: Db, ownerId: string, practice: Practice) {
@@ -1236,16 +1383,23 @@ export async function seedPractice(db: Db, ownerId: string, practice: Practice) 
 		await db.insert(conversation).values(row).onConflictDoNothing();
 		for (const personId of c.participantIds) {
 			const id = `practice-${c.channel}-${personId}`;
+			// Their number or username there, so linking and unlinking work as with real chats.
+			const written = practice.people
+				?.find((p) => p.id === personId)
+				?.identities.find((i) => i.channel === c.channel)?.handle;
 			await db
 				.insert(channelIdentity)
 				.values({
 					ownerId,
 					id,
 					channel: c.channel,
-					handle: personId,
-					normalised: `id:${personId}`,
+					handle: written ?? personId,
+					normalised: written ? e164(written) || written.toLowerCase() : `id:${personId}`,
+					name: practice.people?.find((p) => p.id === personId)?.name.given ?? personId,
 					contactId: personId,
-					confirmed: true
+					confirmed: true,
+					// Already written on them, so taking it off unlinks it.
+					onContact: !!written
 				})
 				.onConflictDoNothing();
 			await db

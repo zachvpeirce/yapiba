@@ -3,12 +3,15 @@ import type {
 	ChatPage,
 	InboxPage,
 	InboxQuery,
+	Linkable,
 	Linked,
 	Mark,
 	Marks,
 	Outgoing,
 	Tidy
 } from './inbox.ts';
+import type { MessageRef } from './automations/runs.ts';
+import type { Message } from './types.ts';
 import type { ChatQuery } from './server/messages.ts';
 
 /** Screens read this to know when to ask again. */
@@ -45,6 +48,14 @@ async function ask<T>(body: object): Promise<T> {
 export const askInbox = (query: InboxQuery) => ask<InboxPage>({ want: 'inbox', ...query });
 
 export const askChat = (query: ChatQuery) => ask<ChatPage>({ want: 'chat', ...query });
+
+/** The messages behind ids a run or an item kept. */
+export const askQuoted = (refs: MessageRef[]) =>
+	ask<{ messages: Message[] }>({ want: 'quoted', refs });
+
+/** A chat as it stood when something was made from it. */
+export const askAround = (from: { conversationId: string; ids: string[]; until: Date }) =>
+	ask<{ messages: Message[]; missing: boolean }>({ want: 'around', ...from });
 
 export const askSeen = (targets: { id: string; at: Date }[]) => ask({ want: 'seen', targets });
 
@@ -197,6 +208,12 @@ export const askRestoreSend = (id: string) => ask<Answer>({ want: 'restoreSend',
 
 export const askLinked = (personId: string) =>
 	ask<{ linked: Linked[] }>({ want: 'linked', personId });
+
+export const askLinkable = (personId: string, query: string) =>
+	ask<{ chats: Linkable[] }>({ want: 'linkable', personId, query });
+
+export const askRematch = (personId: string) =>
+	ask<{ added: Linked[]; changed: boolean }>({ want: 'rematch', personId });
 
 export const askUnlink = (identityId: string, personId: string) =>
 	ask<{ done: boolean }>({ want: 'unlink', identityId, personId });

@@ -208,7 +208,7 @@ export const unsentText = (conversationId: string) =>
 export const writtenIn = () => Object.keys(draftedIds);
 
 // randomUUID is missing on plain-http addresses other than localhost.
-const newId = () => crypto.randomUUID?.() ?? String(Math.random()).slice(2);
+export const newId = () => crypto.randomUUID?.() ?? String(Math.random()).slice(2);
 
 const peopleById = $derived(new Map(data.people.map((p) => [p.id, p])));
 
@@ -512,17 +512,6 @@ export function removeNote(personId: string, noteId: string) {
 	offerUndo('Note removed', () => person(personId)?.notes.splice(index, 0, note));
 }
 
-export function addIdentity(personId: string, channel: Channel, handle: string) {
-	const p = person(personId);
-	p?.identities.push({
-		id: newId(),
-		channel,
-		handle,
-		preferred: p.identities.length === 0,
-		confirmed: true
-	});
-}
-
 export function removeIdentity(personId: string, identityId: string) {
 	const p = person(personId);
 	const index = p?.identities.findIndex((i) => i.id === identityId) ?? -1;
@@ -534,18 +523,6 @@ export function removeIdentity(personId: string, identityId: string) {
 	offerUndo(`${removed.channel} removed`, () => {
 		person(personId)?.identities.splice(index, 0, removed);
 		if (removed.preferred) markPreferred(personId, removed.id);
-	});
-}
-
-/** A corrected handle. Chats that matched only the old one are unlinked at the next read. */
-export function editIdentity(personId: string, identityId: string, handle: string) {
-	const found = person(personId)?.identities.find((i) => i.id === identityId);
-	if (!found || !handle.trim() || found.handle === handle.trim()) return;
-	const before = found.handle;
-	found.handle = handle.trim();
-	offerUndo(`${found.channel} changed`, () => {
-		const again = person(personId)?.identities.find((i) => i.id === identityId);
-		if (again) again.handle = before;
 	});
 }
 

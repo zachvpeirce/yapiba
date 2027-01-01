@@ -2,5 +2,12 @@
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"constraints": {
 		"npm": "~10.9"
-	}
+	},
+	"schedule": ["* 0-5 * * 1"],
+	"packageRules": [
+		{
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "minor and patch updates"
+		}
+	]
 }

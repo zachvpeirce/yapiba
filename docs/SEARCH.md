@@ -36,7 +36,7 @@ written, only in names. All the message words must be in one message.
 
 ## Database
 
-Migration `0010` adds the three extensions and two stored columns on `message`, so the first
+Migration `0012` adds the three extensions and two stored columns on `message`, so the first
 start after it takes a moment with a long history. The built-in database has the extensions. On a
 Postgres server of your own, the user in `DATABASE_URL` must own the database (or have `CREATE`
 on it) to add them.

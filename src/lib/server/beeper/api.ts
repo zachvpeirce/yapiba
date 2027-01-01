@@ -29,6 +29,10 @@ export type BeeperChat = {
 	title?: string;
 	lastActivity?: string;
 	unreadCount?: number;
+	/** What this chat accepts. A kind of file that is not listed is refused. */
+	capabilities?: {
+		attachments?: Record<string, { mimeTypes?: Record<string, number>; maxDuration?: number }>;
+	};
 	participants?: { items?: BeeperUser[] };
 };
 
