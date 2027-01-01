@@ -63,6 +63,11 @@ on:
 - Every step waits, task and flag steps too. Keep what must be instant, such as "Priority people",
   in a rule without `settle`.
 
+## What a rule makes
+
+A task or proposal made from a chat keeps that chat, with or without a contact. Its panel opens it
+with **Open chat**; a sender who has since been linked to a contact is shown as that contact.
+
 ## Suggested drafts
 
 A chat holds one pending draft from each rule: a newer one replaces it, going by the message each

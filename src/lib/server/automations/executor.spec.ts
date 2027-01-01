@@ -450,6 +450,53 @@ steps:
 	});
 });
 
+describe('a chat with no contact', () => {
+	it('keeps the chat on the tasks and proposals a rule makes from it', async () => {
+		const db = await setup();
+		await db.insert(conversation).values({
+			ownerId: OWNER.id,
+			id: 'stranger',
+			accountId: 'acc-1',
+			chatId: 'chat-stranger',
+			channel: 'WhatsApp',
+			kind: 'direct',
+			title: 'Unknown sender',
+			lastMessageAt: new Date('2026-12-20T15:00:00Z'),
+			lastText: 'Is the flat still free?',
+			lastFromMe: false
+		});
+		const rule = await createRule(db, OWNER.id, {
+			yaml: `name: Enquiries
+on:
+  kind: schedule.cron
+  cron: '0 9 * * *'
+  forEach: conversations
+when:
+  expr: 'conversation.id == "stranger"'
+steps:
+  - action: task.create
+    taskType: reply
+    title: 'Answer the enquiry'
+    reason: 'A question about the flat'
+  - action: proposal.create
+    kind: task
+    title: 'Book a viewing'
+    reason: 'They may want to see it'
+`
+		});
+		const parsed = parseAutomationYaml(rule.yaml);
+		if (!parsed.ok) throw new Error(parsed.error);
+		await executeRuleSweep(db, OWNER.id, rule.id, parsed.config);
+
+		const { tasks } = await load(db, OWNER.id);
+		expect(tasks).toHaveLength(2);
+		for (const t of tasks) {
+			expect(t.conversationId).toBe('stranger');
+			expect(t.personId).toBeUndefined();
+		}
+	});
+});
+
 describe('snoozed tasks and rules', () => {
 	const expire = `name: Expire
 on:

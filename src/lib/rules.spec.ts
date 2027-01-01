@@ -132,7 +132,15 @@ describe('where a task is acted on', () => {
 		expect(targetOf(task('a'))?.view).toBe('profile');
 	});
 
-	it('has nowhere to go without a person', () => {
+	it('opens a chat that has no contact', () => {
+		for (const type of ['reply', 'identity', 'proposal'] as const) {
+			expect(
+				targetOf(task('a', { type, personId: undefined, conversationId: 'unlinked' }))
+			).toEqual({ view: 'messages', personId: undefined, conversationId: 'unlinked' });
+		}
+	});
+
+	it('has nowhere to go without a person or a chat', () => {
 		expect(targetOf(task('a', { personId: undefined }))).toBeUndefined();
 	});
 });

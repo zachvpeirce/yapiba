@@ -8,7 +8,8 @@ export function taskHref(task: Task): string | undefined {
 	if (!target) return undefined;
 	if (target.view === 'profile') return resolve('/people/[id]', { id: target.personId });
 	const chat = encodeURIComponent(target.conversationId);
-	return `${resolve('/thread/[id]', { id: target.personId })}?chat=${chat}`;
+	// With no contact the chat is its own screen.
+	return `${resolve('/thread/[id]', { id: target.personId ?? target.conversationId })}?chat=${chat}`;
 }
 
 /** A group opened from one person's screen remembers the way back. */

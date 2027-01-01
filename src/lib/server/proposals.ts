@@ -21,6 +21,8 @@ export type ProposalInput = {
 	/** From the agent, so asking twice for the same thing adds one. */
 	key?: string;
 	reason: string;
+	/** The chat it came from, so it can be opened from the proposal. */
+	conversationId?: string;
 } & (
 	| {
 			kind: 'task';
@@ -59,6 +61,7 @@ export async function propose(db: Db, ownerId: string, input: ProposalInput) {
 		id,
 		type: 'proposal' as const,
 		personId: who?.id,
+		conversationId: input.conversationId,
 		reason: input.reason,
 		assignee: 'me',
 		since: new Date(),
